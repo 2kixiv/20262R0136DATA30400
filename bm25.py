@@ -29,10 +29,10 @@ class BM25:
         for i in range(0, len(queries), batch):
             q = self.vec.transform(queries[i:i + batch])
             q.data[:] = 1.0  # each distinct query term counts once
-            scores = (q @ self.weights).toarray()
-            top = np.argpartition(-scores, k, axis=1)[:, :k]
-            order = np.argsort(-np.take_along_axis(scores, top, axis=1), axis=1)
-            out.append(np.take_along_axis(top, order, axis=1))
+            # Round away float-summation noise across library versions, then a stable sort
+            # breaks ties by catalog index so the ranking is identical on every machine.
+            scores = np.round((q @ self.weights).toarray(), 4)
+            out.append(np.argsort(-scores, axis=1, kind="stable")[:, :k])
         return np.vstack(out)
 
 
