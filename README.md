@@ -11,7 +11,16 @@ Metric: Recall@10.
 | `dense.py` (zero-shot) | BERT bi-encoder, mean pooling, cosine. Query = mean of the five review embeddings | 0.0310 | TBD |
 | `finetune.py` + `dense.py` | Same bi-encoder fine-tuned with learning-to-rank: list-wise contrastive (InfoNCE) loss, in-batch negatives, tau=0.05 (2 epochs, batch 32, lr 2e-5) | 0.4525 | TBD |
 
-Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4); total runtime is about 30 minutes.
+Model-size ablation with [`google-bert/bert-large-uncased`](https://huggingface.co/google-bert/bert-large-uncased) (same pretraining data as bert-base):
+
+| Model | Zero-shot | Fine-tuned | Fine-tuning setup |
+|---|---|---|---|
+| bert-base-uncased | 0.0310 | **0.4525** | 2 epochs, batch 32, lr 2e-5 (about 6 min/epoch) |
+| bert-large-uncased | 0.0230 | 0.3985 | 2 epochs, batch 32, lr 1e-5, `--grad_ckpt` (about 25 min/epoch) |
+
+The larger model did not help with 18,000 training pairs and two epochs.
+
+Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4); total runtime of `run.sh` is about 30 minutes.
 Validation = 2,000 train instances held out with seed 42 (`common.load_data`); fine-tuning uses the other 18,000.
 
 Pretrained model: [`google-bert/bert-base-uncased`](https://huggingface.co/google-bert/bert-base-uncased).

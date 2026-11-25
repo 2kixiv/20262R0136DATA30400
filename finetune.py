@@ -24,6 +24,8 @@ def main():
     parser.add_argument("--batch_size", type=int, default=32)
     parser.add_argument("--lr", type=float, default=2e-5)
     parser.add_argument("--tau", type=float, default=0.05)
+    parser.add_argument("--grad_ckpt", action="store_true",
+                        help="gradient checkpointing: fits bert-large with batch 32 on a 24GB GPU")
     parser.add_argument("--max_steps", type=int, default=0, help="debug: stop after N steps (0 = full)")
     args = parser.parse_args()
 
@@ -34,6 +36,8 @@ def main():
 
     tok = AutoTokenizer.from_pretrained(args.model)
     model = AutoModel.from_pretrained(args.model).to(device)
+    if args.grad_ckpt:
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
 
     loader = DataLoader(trn, batch_size=args.batch_size, shuffle=True, drop_last=True,
                         collate_fn=lambda b: b, generator=torch.Generator().manual_seed(SEED))
