@@ -1,0 +1,17 @@
+# Provided data and course files (not redistributed)
+catalog.json
+train_gold.json
+test_queries.json
+category_taxonomy.txt
+dummy_baseline.ipynb
+안내.md
+*.pdf
+*.xlsx
+
+# Generated
+outputs/
+hf/
+*_final.csv
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store

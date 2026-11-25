@@ -1,0 +1,100 @@
+"""Shared utilities: seeding, data loading, text preparation, evaluation, submission I/O."""
+import contextlib
+import csv
+import json
+import os
+import random
+import re
+from pathlib import Path
+
+import numpy as np
+import torch
+
+SEED = 42
+STUDENT_ID = "2021270653"
+TOP_K = 10
+N_VAL = 2000  # train instances held out for local Recall@10
+
+ROOT = Path(__file__).resolve().parent
+DATA_DIR = Path(os.environ.get("DATA_DIR", ROOT))
+OUT_DIR = Path(os.environ.get("OUT_DIR", ROOT / "outputs"))
+
+
+def set_seed(seed=SEED):
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+
+
+def get_device():
+    if torch.cuda.is_available():
+        return torch.device("cuda")
+    if torch.backends.mps.is_available():
+        return torch.device("mps")
+    return torch.device("cpu")
+
+
+def amp(device):
+    """bf16 autocast on CUDA (L4 supports bf16); full precision elsewhere."""
+    if device.type == "cuda":
+        return torch.autocast("cuda", dtype=torch.bfloat16)
+    return contextlib.nullcontext()
+
+
+def load_json(name):
+    with open(DATA_DIR / name, encoding="utf-8") as f:
+        return json.load(f)
+
+
+_NOISE = re.compile(r"\[\[VIDEOID:[^\]]*\]\]|<[^>]+>")
+
+
+def clean(text):
+    """Drop video placeholders and HTML tags, collapse whitespace."""
+    return " ".join(_NOISE.sub(" ", text).split())
+
+
+def item_text(item):
+    return clean(" ".join([item["title"], item["store"], item["features"], item["description"]]))
+
+
+def review_texts(instance):
+    return [clean(r["text"]) for r in instance["reviews"]]
+
+
+def load_data():
+    """Return catalog, train split, validation split (held-out train), test queries."""
+    catalog = load_json("catalog.json")
+    train = load_json("train_gold.json")
+    test = load_json("test_queries.json")
+    perm = np.random.RandomState(SEED).permutation(len(train))
+    val = [train[i] for i in perm[:N_VAL]]
+    trn = [train[i] for i in perm[N_VAL:]]
+    return catalog, trn, val, test
+
+
+def recall_at_k(ranked_ids, gold_ids, k=TOP_K):
+    return float(np.mean([g in r[:k] for r, g in zip(ranked_ids, gold_ids)]))
+
+
+def log_result(name, recall):
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    with open(OUT_DIR / "val_results.tsv", "a", encoding="utf-8") as f:
+        f.write(f"{name}\t{recall:.4f}\n")
+    print(f"[{name}] validation Recall@{TOP_K} = {recall:.4f}")
+
+
+def write_submission(path, test, ranked_ids, catalog_ids):
+    """Kaggle format: query_id,item_id_1..item_id_10 in the original test order."""
+    assert len(ranked_ids) == len(test)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["query_id"] + [f"item_id_{r}" for r in range(1, TOP_K + 1)])
+        for inst, ids in zip(test, ranked_ids):
+            ids = list(ids)[:TOP_K]
+            assert len(set(ids)) == TOP_K and all(i in catalog_ids for i in ids)
+            writer.writerow([inst["query_id"]] + ids)
+    print(f"Saved {len(test):,} predictions to {path}")

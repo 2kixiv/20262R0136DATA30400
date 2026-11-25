@@ -1,0 +1,59 @@
+# Which Product Are These Reviews About? (DATA304 Final Project)
+
+Given five reviews of one unknown product, rank 10 product IDs from a 50,000-item catalog.
+Metric: Recall@10.
+
+## Methods
+
+| Script | Method | Val Recall@10 | Kaggle Recall@10 |
+|---|---|---|---|
+| `bm25.py` | BM25 (k1=1.5, b=0.75). Document = title + store + features + description; query = five reviews concatenated | 0.3795 | TBD |
+| `dense.py` (zero-shot) | BERT bi-encoder, mean pooling, cosine. Query = mean of the five review embeddings | TBD | TBD |
+| `finetune.py` + `dense.py` | Same bi-encoder fine-tuned with learning-to-rank: list-wise contrastive (InfoNCE) loss, in-batch negatives, tau=0.05 | TBD | TBD |
+
+Validation = 2,000 train instances held out with seed 42 (`common.load_data`); fine-tuning uses the other 18,000.
+
+Pretrained model: [`google-bert/bert-base-uncased`](https://huggingface.co/google-bert/bert-base-uncased).
+Its model card lists BookCorpus and English Wikipedia as the only pretraining data, so it was not trained on Amazon product data.
+
+No external LLM API is called.
+
+## Data
+
+Put the provided files in the repository root (or set `DATA_DIR=/path/to/data`):
+
+```
+catalog.json  train_gold.json  test_queries.json  category_taxonomy.txt
+```
+
+## Reproduce
+
+```bash
+bash run.sh
+```
+
+`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions to `2021270653_final.csv`.
+Per-method submissions go to `outputs/<name>.csv` and validation scores to `outputs/val_results.tsv`.
+Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
+
+### AWS SageMaker (NVIDIA L4)
+
+1. Clone this repository under `/home/ec2-user/SageMaker/`. Only that folder persists after the instance stops.
+2. Upload the data files into the repository folder.
+3. Open a notebook with the `conda_pytorch` kernel and run:
+
+   ```python
+   import sys
+   !PYTHON={sys.executable} bash run.sh
+   ```
+
+   Run it from a notebook cell, not a terminal. The instance auto-stops after 60 minutes without a running cell.
+4. Stop the instance when it finishes.
+
+## Files
+
+- `common.py`: seeds, data loading, text cleaning, Recall@10, submission writer
+- `bm25.py`: sparse-matrix BM25 retrieval
+- `dense.py`: bi-encoder encoding and retrieval (zero-shot or fine-tuned checkpoint)
+- `finetune.py`: contrastive fine-tuning of the bi-encoder
+- `run.sh`: full pipeline
