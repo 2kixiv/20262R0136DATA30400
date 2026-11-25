@@ -8,9 +8,10 @@ Metric: Recall@10.
 | Script | Method | Val Recall@10 | Kaggle Recall@10 |
 |---|---|---|---|
 | `bm25.py` | BM25 (k1=1.5, b=0.75). Document = title + store + features + description; query = five reviews concatenated | 0.3795 | TBD |
-| `dense.py` (zero-shot) | BERT bi-encoder, mean pooling, cosine. Query = mean of the five review embeddings | TBD | TBD |
-| `finetune.py` + `dense.py` | Same bi-encoder fine-tuned with learning-to-rank: list-wise contrastive (InfoNCE) loss, in-batch negatives, tau=0.05 | TBD | TBD |
+| `dense.py` (zero-shot) | BERT bi-encoder, mean pooling, cosine. Query = mean of the five review embeddings | 0.0310 | TBD |
+| `finetune.py` + `dense.py` | Same bi-encoder fine-tuned with learning-to-rank: list-wise contrastive (InfoNCE) loss, in-batch negatives, tau=0.05 (2 epochs, batch 32, lr 2e-5) | 0.4525 | TBD |
 
+Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4); total runtime is about 30 minutes.
 Validation = 2,000 train instances held out with seed 42 (`common.load_data`); fine-tuning uses the other 18,000.
 
 Pretrained model: [`google-bert/bert-base-uncased`](https://huggingface.co/google-bert/bert-base-uncased).
