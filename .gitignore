@@ -15,3 +15,6 @@ hf/
 __pycache__/
 .ipynb_checkpoints/
 .DS_Store
+
+# personal report notes
+report_notes.md
