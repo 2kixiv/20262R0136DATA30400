@@ -10,6 +10,13 @@ Metric: Recall@10.
 | `bm25.py` | BM25 (k1=1.5, b=0.75). Document = title + store + features + description; query = five reviews concatenated | 0.3795 | TBD |
 | `dense.py` (zero-shot) | BERT bi-encoder, mean pooling, cosine. Query = mean of the five review embeddings | 0.0310 | TBD |
 | `finetune.py` + `dense.py` | Same bi-encoder fine-tuned with learning-to-rank: list-wise contrastive (InfoNCE) loss, in-batch negatives, tau=0.05 (2 epochs, batch 32, lr 2e-5) | 0.4525 | TBD |
+| `hybrid.py` | Hybrid retriever: weighted reciprocal rank fusion of BM25 and the fine-tuned bi-encoder, score(d) = α/rank_BM25(d) + (1−α)/rank_dense(d) over each retriever's top 100; α = 0.4 chosen on validation | 0.5040 | TBD |
+
+Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi-encoder alone):
+
+| α | 0.0 | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Val R@10 | 0.4525 | 0.4880 | 0.4965 | 0.5035 | **0.5040** | 0.5000 | 0.4925 | 0.4785 | 0.4520 | 0.4295 | 0.3795 |
 
 Model-size ablation with [`google-bert/bert-large-uncased`](https://huggingface.co/google-bert/bert-large-uncased) (same pretraining data as bert-base):
 
@@ -66,4 +73,5 @@ Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 - `bm25.py`: sparse-matrix BM25 retrieval
 - `dense.py`: bi-encoder encoding and retrieval (zero-shot or fine-tuned checkpoint)
 - `finetune.py`: contrastive fine-tuning of the bi-encoder
+- `hybrid.py`: weighted reciprocal rank fusion of BM25 and the fine-tuned bi-encoder
 - `run.sh`: full pipeline
