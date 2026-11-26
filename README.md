@@ -27,6 +27,19 @@ Model-size ablation with [`google-bert/bert-large-uncased`](https://huggingface.
 
 The larger model did not help with 18,000 training pairs and two epochs.
 
+Aspect multi-task ablation (`finetune.py --aspect_weight λ`): a linear head predicts the product category
+(500 leaves of `category_taxonomy.txt`) from both the query and the item embedding, and λ times its
+cross-entropy is added to the ranking loss. The head is discarded after training.
+
+| λ | Dense Val R@10 | Hybrid Val R@10 (best α) |
+|---|---|---|
+| 0 (ranking loss only) | **0.4525** | **0.5040** (α=0.4) |
+| 0.2 | 0.4305 | 0.4805 (α=0.4) |
+| 1.0 | 0.3440 | 0.4450 (α=0.5) |
+
+The category loss lowered recall, so the final pipeline keeps λ = 0. To reproduce a row:
+`python finetune.py --aspect_weight 0.2 --out outputs/bert_ft_mtl0.2 && python hybrid.py --model outputs/bert_ft_mtl0.2 --name hybrid_mtl0.2`.
+
 Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4); total runtime of `run.sh` is about 30 minutes.
 Validation = 2,000 train instances held out with seed 42 (`common.load_data`); fine-tuning uses the other 18,000.
 

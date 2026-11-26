@@ -63,6 +63,12 @@ def review_texts(instance):
     return [clean(r["text"]) for r in instance["reviews"]]
 
 
+def load_categories():
+    """The 500 category paths (leaf categories) in category_taxonomy.txt, in file order."""
+    with open(DATA_DIR / "category_taxonomy.txt", encoding="utf-8") as f:
+        return [line.strip() for line in f if line.strip()]
+
+
 def load_data():
     """Return catalog, train split, validation split (held-out train), test queries."""
     catalog = load_json("catalog.json")
