@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 PYTHON=${PYTHON:-python}
-FINAL=${FINAL:-dense_ft}   # which outputs/<name>.csv becomes the Kaggle file
+FINAL=${FINAL:-rerank}     # which outputs/<name>.csv becomes the Kaggle file
 export TOKENIZERS_PARALLELISM=false
 # On SageMaker only /home/ec2-user/SageMaker survives a stop, so keep the HF cache there.
 if [ -d /home/ec2-user/SageMaker ]; then export HF_HOME=/home/ec2-user/SageMaker/hf; fi
