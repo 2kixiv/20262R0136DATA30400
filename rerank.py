@@ -124,6 +124,8 @@ def main():
     print(f"best beta = {best}")
     log_result(f"{args.name}_ce_only", scores[1.0])
     log_result(f"{args.name}(beta={best})", scores[best])
+    # Validation rankings (catalog indices) for error analysis / case studies.
+    np.savez(OUT_DIR / f"{args.name}_val.npz", hybrid=hybrid_val, ce=ce_val, final=rrf(ce_val, hybrid_val, best))
 
     ce_test = rerank(model, tok, test, cands["test"], docs, args, device)
     test_top = rrf(ce_test, cands["test"][:, :args.depth], best)
