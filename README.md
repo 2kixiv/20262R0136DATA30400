@@ -110,4 +110,5 @@ Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 - `finetune.py`: contrastive fine-tuning of the bi-encoder
 - `hybrid.py`: weighted reciprocal rank fusion of BM25 and the fine-tuned bi-encoder; saves the fused top-50 candidates
 - `rerank.py`: cross-encoder reranker trained on the hybrid candidates
+- `case_study.py`: validation error analysis for the report (reads `outputs/<name>_val.npz` from `rerank.py`; writes `outputs/case_study.md`)
 - `run.sh`: full pipeline
