@@ -13,7 +13,7 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 | `dense.py` (zero-shot) | BERT bi-encoder, mean pooling, cosine. Query = mean of the five review embeddings | 0.0310 | TBD |
 | `finetune.py` + `dense.py` | Same bi-encoder fine-tuned with learning-to-rank: list-wise contrastive (InfoNCE) loss, in-batch negatives, tau=0.05 (2 epochs, batch 32, lr 2e-5) | 0.4525 | TBD |
 | `hybrid.py` | Hybrid retriever: weighted reciprocal rank fusion of BM25 and the fine-tuned bi-encoder, score(d) = α/rank_BM25(d) + (1−α)/rank_dense(d) over each retriever's top 100; α = 0.4 chosen on validation | 0.5040 | TBD |
-| `rerank.py` | Cross-encoder reranking (multi-stage): `[CLS] reviews [SEP] item [SEP]` BERT scores the hybrid top 30; trained with the list-wise contrastive loss on groups of the gold item + 7 negatives sampled from the hybrid candidates of each training query (1 epoch, 384 tokens); final ranking = weighted RRF of the cross-encoder and hybrid rankings, β = 0.7 chosen on validation | **0.5805** | TBD |
+| `rerank.py` | Cross-encoder reranking (multi-stage): `[CLS] reviews [SEP] item [SEP]` BERT scores the hybrid top 50; trained with the list-wise contrastive loss on groups of the gold item + 7 negatives sampled from the hybrid candidates of each training query (1 epoch, 384 tokens); final ranking = weighted RRF of the cross-encoder and hybrid rankings, β = 0.6 chosen on validation | **0.5915** | TBD |
 
 Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi-encoder alone):
 
@@ -21,11 +21,24 @@ Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Val R@10 | 0.4525 | 0.4880 | 0.4965 | 0.5035 | **0.5040** | 0.5000 | 0.4925 | 0.4785 | 0.4520 | 0.4295 | 0.3795 |
 
-Cross-encoder β sweep on validation (β = 1 is the cross-encoder alone, β = 0 is the hybrid ranking; reranking depth 30, hybrid Recall@30 = 0.6900 is the ceiling):
+Cross-encoder reranking depth (the same trained reranker; hybrid Recall@depth is the ceiling for Recall@10):
+
+| Depth | Hybrid Recall@depth | Cross-encoder alone | Fused (best β) |
+|---|---|---|---|
+| 30 | 0.6900 | 0.5640 | 0.5805 (β=0.7) |
+| 50 | 0.7725 | 0.5670 | **0.5915** (β=0.6) |
+
+β sweep on validation at depth 50 (β = 1 is the cross-encoder alone, β = 0 is the hybrid ranking):
 
 | β | 0.0 | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Val R@10 | 0.5040 | 0.5505 | 0.5640 | 0.5675 | 0.5705 | 0.5735 | 0.5760 | **0.5805** | 0.5765 | 0.5750 | 0.5640 |
+| Val R@10 | 0.5040 | 0.5640 | 0.5790 | 0.5875 | 0.5905 | 0.5905 | **0.5915** | 0.5890 | 0.5850 | 0.5805 | 0.5670 |
+
+β sweep at depth 30:
+
+| β | 0.0 | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Val R@10 | 0.5040 | 0.5505 | 0.5640 | 0.5675 | 0.5705 | 0.5735 | 0.5760 | 0.5805 | 0.5765 | 0.5750 | 0.5640 |
 
 Model-size ablation with [`google-bert/bert-large-uncased`](https://huggingface.co/google-bert/bert-large-uncased) (same pretraining data as bert-base):
 
@@ -49,7 +62,7 @@ cross-entropy is added to the ranking loss. The head is discarded after training
 The category loss lowered recall, so the final pipeline keeps λ = 0. To reproduce a row:
 `python finetune.py --aspect_weight 0.2 --out outputs/bert_ft_mtl0.2 && python hybrid.py --model outputs/bert_ft_mtl0.2 --name hybrid_mtl0.2`.
 
-Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4). On that GPU the hybrid step takes about 12 minutes, reranker training about 28 minutes, and reranking validation + test (about 660,000 pairs) about 50 minutes.
+Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4). On that GPU the hybrid step takes about 12 minutes, reranker training about 28 minutes, and reranking validation + test at depth 50 (about 1.1 million pairs) about 90 minutes.
 Validation = 2,000 train instances held out with seed 42 (`common.load_data`); fine-tuning uses the other 18,000.
 
 Pretrained model: [`google-bert/bert-base-uncased`](https://huggingface.co/google-bert/bert-base-uncased).

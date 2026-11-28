@@ -93,7 +93,7 @@ def main():
     parser.add_argument("--neg_depth", type=int, default=30, help="negatives are sampled from this many candidates")
     parser.add_argument("--lr", type=float, default=2e-5)
     parser.add_argument("--max_len", type=int, default=384)
-    parser.add_argument("--depth", type=int, default=30, help="hybrid candidates rescored per query")
+    parser.add_argument("--depth", type=int, default=50, help="hybrid candidates rescored per query")
     parser.add_argument("--name", default="rerank")
     parser.add_argument("--max_steps", type=int, default=0, help="debug: stop training after N steps")
     args = parser.parse_args()
