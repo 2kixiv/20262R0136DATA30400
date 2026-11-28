@@ -7,10 +7,15 @@ Optional aspect MTL (lecture 11, user-interested aspects): a linear head predict
 category from both the query and the item embedding, and its cross-entropy is added to the
 ranking loss with weight --aspect_weight. The head is dropped after training, so retrieval
 cost does not change.
+
+Optional hard negatives (--hard_negs N): each query also gets N items sampled from its first-stage
+(hybrid) candidates, excluding the gold item. They join the in-batch items in the same list-wise
+softmax, so every query is contrasted with the batch golds plus all sampled hard negatives.
 """
 import argparse
 from pathlib import Path
 
+import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -36,6 +41,9 @@ def main():
     parser.add_argument("--aspect_weight", type=float, default=0.0,
                         help="weight of the category-classification loss (0 = ranking loss only)")
     parser.add_argument("--head_lr", type=float, default=1e-3, help="learning rate of the category head")
+    parser.add_argument("--hard_negs", type=int, default=0, help="hard negatives per query (0 = in-batch only)")
+    parser.add_argument("--cands", default=str(OUT_DIR / "hybrid_cands.npz"), help="saved by hybrid.py")
+    parser.add_argument("--neg_depth", type=int, default=30, help="hard negatives are sampled from this many candidates")
     parser.add_argument("--max_steps", type=int, default=0, help="debug: stop after N steps (0 = full)")
     args = parser.parse_args()
 
@@ -43,6 +51,12 @@ def main():
     device = get_device()
     catalog, trn, _, _ = load_data()
     id2text = {c["item_id"]: item_text(c) for c in catalog}
+    if args.hard_negs:
+        docs = [item_text(c) for c in catalog]
+        id2idx = {c["item_id"]: i for i, c in enumerate(catalog)}
+        row_of = {x["query_id"]: r for r, x in enumerate(trn)}  # cands["trn"] rows follow trn order
+        cands = np.load(args.cands)["trn"]
+        rng = np.random.RandomState(SEED)
 
     tok = AutoTokenizer.from_pretrained(args.model)
     model = AutoModel.from_pretrained(args.model).to(device)
@@ -67,6 +81,10 @@ def main():
         for batch in bar:
             reviews = [t for inst in batch for t in review_texts(inst)]
             items = [id2text[inst["item_id"]] for inst in batch]
+            if args.hard_negs:
+                for inst in batch:
+                    pool = [d for d in cands[row_of[inst["query_id"]], :args.neg_depth] if d != id2idx[inst["item_id"]]]
+                    items += [docs[d] for d in rng.choice(pool, args.hard_negs, replace=False)]
             q = pool_reviews(embed(model, tok, reviews, REV_LEN, device))
             d = embed(model, tok, items, DOC_LEN, device)
             logits = q @ d.T / args.tau
@@ -74,7 +92,7 @@ def main():
             postfix = {"rank": f"{loss.item():.4f}"}
             if args.aspect_weight > 0:
                 y = torch.tensor([cat2idx[inst["category_path"]] for inst in batch], device=device)
-                aspect = (F.cross_entropy(head(q), y) + F.cross_entropy(head(d), y)) / 2
+                aspect = (F.cross_entropy(head(q), y) + F.cross_entropy(head(d[:len(batch)]), y)) / 2
                 loss = loss + args.aspect_weight * aspect
                 postfix["aspect"] = f"{aspect.item():.4f}"
 

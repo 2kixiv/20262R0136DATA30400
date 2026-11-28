@@ -95,6 +95,7 @@ def main():
     parser.add_argument("--max_len", type=int, default=384)
     parser.add_argument("--depth", type=int, default=50, help="hybrid candidates rescored per query")
     parser.add_argument("--name", default="rerank")
+    parser.add_argument("--skip_test", action="store_true", help="validation only (no test predictions)")
     parser.add_argument("--max_steps", type=int, default=0, help="debug: stop training after N steps")
     args = parser.parse_args()
 
@@ -127,6 +128,8 @@ def main():
     # Validation rankings (catalog indices) for error analysis / case studies.
     np.savez(OUT_DIR / f"{args.name}_val.npz", hybrid=hybrid_val, ce=ce_val, final=rrf(ce_val, hybrid_val, best))
 
+    if args.skip_test:
+        return
     ce_test = rerank(model, tok, test, cands["test"], docs, args, device)
     test_top = rrf(ce_test, cands["test"][:, :args.depth], best)
     write_submission(OUT_DIR / f"{args.name}.csv", test, ids[test_top].tolist(), set(ids))
