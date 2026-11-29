@@ -5,7 +5,7 @@ Metric: Recall@10.
 
 ## Methods
 
-Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cross-encoder reranking**, with the bi-encoder trained for 4 epochs with hard negatives (`rerank_e4hn`).
+Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cross-encoder reranking**, with the bi-encoder trained for 4 epochs with hard negatives and the cross-encoder retrained on its candidates (`rerank2_nd50`).
 
 | Script | Method | Val Recall@10 | Kaggle Recall@10 |
 |---|---|---|---|
@@ -16,7 +16,8 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 | `rerank.py` | Cross-encoder reranking (multi-stage): `[CLS] reviews [SEP] item [SEP]` BERT scores the hybrid top 50; trained with the list-wise contrastive loss on groups of the gold item + 7 negatives sampled from the hybrid candidates of each training query (1 epoch, 384 tokens); final ranking = weighted RRF of the cross-encoder and hybrid rankings, β = 0.6 chosen on validation | 0.5915 | TBD |
 | `finetune.py --epochs 4 --hard_negs 1` + `dense.py` | Stronger bi-encoder: 4 epochs, and each query also gets 1 hard negative sampled from its top-30 hybrid candidates (gold excluded), in the same softmax as the in-batch negatives | 0.5185 | TBD |
 | `hybrid.py` (stronger bi-encoder) | Same fusion with the stronger bi-encoder, α = 0.4 | 0.5520 | TBD |
-| `rerank.py --skip_train` | **Final**: the same trained cross-encoder reranks the new hybrid top 50, β = 0.4 | **0.6140** | TBD |
+| `rerank.py --skip_train` | The first cross-encoder (not retrained) reranks the new hybrid top 50, β = 0.4 | 0.6140 | – |
+| `rerank.py --neg_depth 50` | **Final**: cross-encoder retrained on the new hybrid candidates, negatives sampled from the top 50; reranks the new hybrid top 50, β = 0.6 | **0.6300** | TBD |
 
 Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi-encoder alone):
 
@@ -61,6 +62,16 @@ Bi-encoder strengthening (`finetune.py --epochs 4 [--hard_negs 1]`; hard negativ
 | 4 epochs + 1 hard negative per query | **0.5185** | **0.5520** (α=0.4) | 0.8045 | 0.5720 | **0.6140** (β=0.4) |
 
 Hard negatives mostly move the gold item up inside the candidate list (Recall@50 is unchanged), so the gain shrinks after reranking.
+Cross-encoder retrained on the stronger hybrid's candidates (same loss and settings; only the training candidates and `--neg_depth` change):
+
+| Reranker trained on | `--neg_depth` | Cross-encoder alone | Final (best β) |
+|---|---|---|---|
+| first hybrid (not retrained) | 30 | 0.5720 | 0.6140 (β=0.4) |
+| stronger hybrid | 30 | 0.6000 | 0.6290 (β=0.6) |
+| stronger hybrid | 50 | **0.6050** | **0.6300** (β=0.6) |
+
+Matching the training candidates to the candidates being reranked gives most of the gain; sampling negatives from the full top 50 adds 0.1 points.
+
 To reproduce the 4-epoch row: `python finetune.py --epochs 4 --out outputs/bert_ft_e4 && python hybrid.py --model outputs/bert_ft_e4 --name hybrid_e4 && python rerank.py --skip_train --model outputs/reranker --cands outputs/hybrid_e4_cands.npz --name rerank_e4 --skip_test`.
 
 Aspect multi-task ablation (`finetune.py --aspect_weight λ`): a linear head predicts the product category
@@ -76,7 +87,7 @@ cross-entropy is added to the ranking loss. The head is discarded after training
 The category loss lowered recall, so the final pipeline keeps λ = 0. To reproduce a row:
 `python finetune.py --aspect_weight 0.2 --out outputs/bert_ft_mtl0.2 && python hybrid.py --model outputs/bert_ft_mtl0.2 --name hybrid_mtl0.2`.
 
-Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4). On that GPU the hybrid step takes about 12 minutes, reranker training about 28 minutes, 4-epoch fine-tuning with hard negatives about 32 minutes (8 min/epoch vs 6 without), and reranking validation + test at depth 50 (about 1.1 million pairs) about 90 minutes per run.
+Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4). On that GPU the hybrid step takes about 12 minutes, reranker training about 28 minutes, 4-epoch fine-tuning with hard negatives about 32 minutes (8 min/epoch vs 6 without), and reranking validation + test at depth 50 (about 1.1 million pairs) about 90 minutes per run. The whole `run.sh` takes about 5.5 hours.
 Validation = 2,000 train instances held out with seed 42 (`common.load_data`); fine-tuning uses the other 18,000.
 
 Pretrained model: [`google-bert/bert-base-uncased`](https://huggingface.co/google-bert/bert-base-uncased).
@@ -98,7 +109,7 @@ catalog.json  train_gold.json  test_queries.json  category_taxonomy.txt
 bash run.sh
 ```
 
-`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/rerank_e4hn.csv`, the hybrid → cross-encoder pipeline with the stronger bi-encoder) to `2021270653_final.csv`.
+`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/rerank2_nd50.csv`: stronger bi-encoder → hybrid → retrained cross-encoder) to `2021270653_final.csv`.
 Per-method submissions go to `outputs/<name>.csv` and validation scores to `outputs/val_results.tsv`.
 Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 
