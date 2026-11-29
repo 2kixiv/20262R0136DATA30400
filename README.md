@@ -5,7 +5,7 @@ Metric: Recall@10.
 
 ## Methods
 
-Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cross-encoder reranking** (`rerank.py`).
+Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cross-encoder reranking**, with the bi-encoder trained for 4 epochs with hard negatives (`rerank_e4hn`).
 
 | Script | Method | Val Recall@10 | Kaggle Recall@10 |
 |---|---|---|---|
@@ -13,7 +13,10 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 | `dense.py` (zero-shot) | BERT bi-encoder, mean pooling, cosine. Query = mean of the five review embeddings | 0.0310 | TBD |
 | `finetune.py` + `dense.py` | Same bi-encoder fine-tuned with learning-to-rank: list-wise contrastive (InfoNCE) loss, in-batch negatives, tau=0.05 (2 epochs, batch 32, lr 2e-5) | 0.4525 | TBD |
 | `hybrid.py` | Hybrid retriever: weighted reciprocal rank fusion of BM25 and the fine-tuned bi-encoder, score(d) = α/rank_BM25(d) + (1−α)/rank_dense(d) over each retriever's top 100; α = 0.4 chosen on validation | 0.5040 | TBD |
-| `rerank.py` | Cross-encoder reranking (multi-stage): `[CLS] reviews [SEP] item [SEP]` BERT scores the hybrid top 50; trained with the list-wise contrastive loss on groups of the gold item + 7 negatives sampled from the hybrid candidates of each training query (1 epoch, 384 tokens); final ranking = weighted RRF of the cross-encoder and hybrid rankings, β = 0.6 chosen on validation | **0.5915** | TBD |
+| `rerank.py` | Cross-encoder reranking (multi-stage): `[CLS] reviews [SEP] item [SEP]` BERT scores the hybrid top 50; trained with the list-wise contrastive loss on groups of the gold item + 7 negatives sampled from the hybrid candidates of each training query (1 epoch, 384 tokens); final ranking = weighted RRF of the cross-encoder and hybrid rankings, β = 0.6 chosen on validation | 0.5915 | TBD |
+| `finetune.py --epochs 4 --hard_negs 1` + `dense.py` | Stronger bi-encoder: 4 epochs, and each query also gets 1 hard negative sampled from its top-30 hybrid candidates (gold excluded), in the same softmax as the in-batch negatives | 0.5185 | TBD |
+| `hybrid.py` (stronger bi-encoder) | Same fusion with the stronger bi-encoder, α = 0.4 | 0.5520 | TBD |
+| `rerank.py --skip_train` | **Final**: the same trained cross-encoder reranks the new hybrid top 50, β = 0.4 | **0.6140** | TBD |
 
 Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi-encoder alone):
 
@@ -49,6 +52,17 @@ Model-size ablation with [`google-bert/bert-large-uncased`](https://huggingface.
 
 The larger model did not help with 18,000 training pairs and two epochs.
 
+Bi-encoder strengthening (`finetune.py --epochs 4 [--hard_negs 1]`; hard negatives come from `outputs/hybrid_cands.npz` of the first hybrid run). The reranker is not retrained; it reranks each variant's hybrid top 50:
+
+| Bi-encoder | Dense | Hybrid (best α) | Hybrid Recall@50 | Cross-encoder alone | Final (best β) |
+|---|---|---|---|---|---|
+| 2 epochs, in-batch negatives | 0.4525 | 0.5040 (α=0.4) | 0.7725 | 0.5670 | 0.5915 (β=0.6) |
+| 4 epochs | 0.4775 | 0.5230 (α=0.3) | 0.8050 | 0.5760 | 0.6080 (β=0.5) |
+| 4 epochs + 1 hard negative per query | **0.5185** | **0.5520** (α=0.4) | 0.8045 | 0.5720 | **0.6140** (β=0.4) |
+
+Hard negatives mostly move the gold item up inside the candidate list (Recall@50 is unchanged), so the gain shrinks after reranking.
+To reproduce the 4-epoch row: `python finetune.py --epochs 4 --out outputs/bert_ft_e4 && python hybrid.py --model outputs/bert_ft_e4 --name hybrid_e4 && python rerank.py --skip_train --model outputs/reranker --cands outputs/hybrid_e4_cands.npz --name rerank_e4 --skip_test`.
+
 Aspect multi-task ablation (`finetune.py --aspect_weight λ`): a linear head predicts the product category
 (500 leaves of `category_taxonomy.txt`) from both the query and the item embedding, and λ times its
 cross-entropy is added to the ranking loss. The head is discarded after training.
@@ -62,7 +76,7 @@ cross-entropy is added to the ranking loss. The head is discarded after training
 The category loss lowered recall, so the final pipeline keeps λ = 0. To reproduce a row:
 `python finetune.py --aspect_weight 0.2 --out outputs/bert_ft_mtl0.2 && python hybrid.py --model outputs/bert_ft_mtl0.2 --name hybrid_mtl0.2`.
 
-Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4). On that GPU the hybrid step takes about 12 minutes, reranker training about 28 minutes, and reranking validation + test at depth 50 (about 1.1 million pairs) about 90 minutes.
+Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4). On that GPU the hybrid step takes about 12 minutes, reranker training about 28 minutes, 4-epoch fine-tuning with hard negatives about 32 minutes (8 min/epoch vs 6 without), and reranking validation + test at depth 50 (about 1.1 million pairs) about 90 minutes per run.
 Validation = 2,000 train instances held out with seed 42 (`common.load_data`); fine-tuning uses the other 18,000.
 
 Pretrained model: [`google-bert/bert-base-uncased`](https://huggingface.co/google-bert/bert-base-uncased).
@@ -84,7 +98,7 @@ catalog.json  train_gold.json  test_queries.json  category_taxonomy.txt
 bash run.sh
 ```
 
-`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/rerank.csv`, the hybrid → cross-encoder pipeline) to `2021270653_final.csv`.
+`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/rerank_e4hn.csv`, the hybrid → cross-encoder pipeline with the stronger bi-encoder) to `2021270653_final.csv`.
 Per-method submissions go to `outputs/<name>.csv` and validation scores to `outputs/val_results.tsv`.
 Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 
@@ -107,7 +121,7 @@ Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 - `common.py`: seeds, data loading, text cleaning, Recall@10, submission writer
 - `bm25.py`: sparse-matrix BM25 retrieval
 - `dense.py`: bi-encoder encoding and retrieval (zero-shot or fine-tuned checkpoint)
-- `finetune.py`: contrastive fine-tuning of the bi-encoder
+- `finetune.py`: contrastive fine-tuning of the bi-encoder (optional hard negatives, aspect head)
 - `hybrid.py`: weighted reciprocal rank fusion of BM25 and the fine-tuned bi-encoder; saves the fused top-50 candidates
 - `rerank.py`: cross-encoder reranker trained on the hybrid candidates
 - `case_study.py`: validation error analysis for the report (reads `outputs/<name>_val.npz` from `rerank.py`; writes `outputs/case_study.md`)
