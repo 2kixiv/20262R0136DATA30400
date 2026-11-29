@@ -72,6 +72,7 @@ Cross-encoder retrained on the stronger hybrid's candidates (same loss and setti
 
 Matching the training candidates to the candidates being reranked gives most of the gain; sampling negatives from the full top 50 adds 0.1 points.
 Training the final reranker for 2 epochs instead of 1 (`--epochs 2`) raised the cross-encoder alone to 0.6105 but lowered the fused score to 0.6280 (β=0.6), so the final pipeline keeps 1 epoch.
+A second round of hard-negative mining did not help. Here the bi-encoder was retrained from bert-base for 4 epochs, with negatives drawn from the stronger hybrid's train candidates (`--cands outputs/hybrid_e4hn_cands.npz`), and the reranker was retrained on its candidates. Results fell everywhere: dense 0.4775, hybrid 0.5285 (α=0.3), Recall@50 0.7960, final 0.6145 (β=0.8). These harder negatives likely include near-duplicates of the gold item, so the final pipeline keeps one round.
 
 To reproduce the 4-epoch row: `python finetune.py --epochs 4 --out outputs/bert_ft_e4 && python hybrid.py --model outputs/bert_ft_e4 --name hybrid_e4 && python rerank.py --skip_train --model outputs/reranker --cands outputs/hybrid_e4_cands.npz --name rerank_e4 --skip_test`.
 
