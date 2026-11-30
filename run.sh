@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Reproduce every result: BM25 -> zero-shot BERT -> fine-tuned BERT (LTR) -> hybrid -> cross-encoder rerank,
-# then the stronger stage 1 (4 epochs + hard negatives from the first hybrid) and a cross-encoder retrained on its candidates.
+# then the stronger stage 1 (4 epochs + hard negatives from the first hybrid) and a cross-encoder retrained on its candidates,
+# then self-training: confident test predictions become weighted pseudo labels and both stages are retrained with them.
 # Usage: bash run.sh            (PYTHON=/path/to/python bash run.sh to pick an interpreter)
 set -euo pipefail
 cd "$(dirname "$0")"
 
 PYTHON=${PYTHON:-python}
-FINAL=${FINAL:-rerank2_nd50}   # which outputs/<name>.csv becomes the Kaggle file
+FINAL=${FINAL:-rerank_st2}     # which outputs/<name>.csv becomes the Kaggle file
 export TOKENIZERS_PARALLELISM=false
 # On SageMaker only /home/ec2-user/SageMaker survives a stop, so keep the HF cache there.
 if [ -d /home/ec2-user/SageMaker ]; then export HF_HOME=/home/ec2-user/SageMaker/hf; fi
@@ -26,6 +27,13 @@ if [ -d /home/ec2-user/SageMaker ]; then export HF_HOME=/home/ec2-user/SageMaker
 "$PYTHON" rerank.py --skip_train --model outputs/reranker --cands outputs/hybrid_e4hn_cands.npz --name rerank_e4hn --skip_test
 # Retrain the cross-encoder on the new candidates (negatives from the top 50, the same depth it reranks).
 "$PYTHON" rerank.py --cands outputs/hybrid_e4hn_cands.npz --neg_depth 50 --out outputs/reranker_e4hn_nd50 --name rerank2_nd50
+# Self-training: pseudo-label test queries where rerank2_nd50 and hybrid_e4hn agree on top-1 (weight = that rule's val precision),
+# then retrain the bi-encoder (same recipe as e4hn) and the cross-encoder with the pseudo-labelled queries added.
+"$PYTHON" pseudo.py --out outputs/pseudo.json
+"$PYTHON" finetune.py --epochs 4 --hard_negs 1 --cands outputs/hybrid_cands.npz --pseudo outputs/pseudo.json --out outputs/bert_ft_st
+"$PYTHON" dense.py --model outputs/bert_ft_st --name dense_ft_st
+"$PYTHON" hybrid.py --model outputs/bert_ft_st --name hybrid_st
+"$PYTHON" rerank.py --cands outputs/hybrid_st_cands.npz --neg_depth 50 --pseudo outputs/pseudo.json --out outputs/reranker_st2 --name rerank_st2
 
 cp "outputs/${FINAL}.csv" 2021270653_final.csv
 echo "Final submission: 2021270653_final.csv (from outputs/${FINAL}.csv)"
