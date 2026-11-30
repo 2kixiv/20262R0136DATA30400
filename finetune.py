@@ -11,6 +11,9 @@ cost does not change.
 Optional hard negatives (--hard_negs N): each query also gets N items sampled from its first-stage
 (hybrid) candidates, excluding the gold item. They join the in-batch items in the same list-wise
 softmax, so every query is contrasted with the batch golds plus all sampled hard negatives.
+
+Optional self-training (--pseudo, lecture 6 / P2c): test queries with a confident pseudo label
+(pseudo.py) are added to the training queries; each one's loss is scaled by its weight.
 """
 import argparse
 from pathlib import Path
@@ -23,8 +26,8 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 from transformers import AutoModel, AutoTokenizer, get_linear_schedule_with_warmup
 
-from common import (OUT_DIR, SEED, get_device, item_text, load_categories, load_data, review_texts,
-                    set_seed)
+from common import (OUT_DIR, SEED, get_device, item_text, load_categories, load_data, load_pseudo,
+                    review_texts, set_seed)
 from dense import BASE_MODEL, DOC_LEN, REV_LEN, embed, pool_reviews
 
 
@@ -44,19 +47,27 @@ def main():
     parser.add_argument("--hard_negs", type=int, default=0, help="hard negatives per query (0 = in-batch only)")
     parser.add_argument("--cands", default=str(OUT_DIR / "hybrid_cands.npz"), help="saved by hybrid.py")
     parser.add_argument("--neg_depth", type=int, default=30, help="hard negatives are sampled from this many candidates")
+    parser.add_argument("--pseudo", default="", help="pseudo labels for test queries (pseudo.py)")
     parser.add_argument("--max_steps", type=int, default=0, help="debug: stop after N steps (0 = full)")
     args = parser.parse_args()
 
     set_seed()
     device = get_device()
-    catalog, trn, _, _ = load_data()
+    catalog, trn, _, test = load_data()
     id2text = {c["item_id"]: item_text(c) for c in catalog}
+    pseudo, test_rows = load_pseudo(args.pseudo, test) if args.pseudo else ([], [])
+    assert not (pseudo and args.aspect_weight > 0), "pseudo-labelled queries have no category"
     if args.hard_negs:
         docs = [item_text(c) for c in catalog]
         id2idx = {c["item_id"]: i for i, c in enumerate(catalog)}
-        row_of = {x["query_id"]: r for r, x in enumerate(trn)}  # cands["trn"] rows follow trn order
-        cands = np.load(args.cands)["trn"]
+        saved = np.load(args.cands)
+        trn_cands, test_cands = saved["trn"], saved["test"]  # rows follow split order
+        cand_of = {x["query_id"]: trn_cands[r] for r, x in enumerate(trn)}
+        cand_of.update({x["query_id"]: test_cands[r] for x, r in zip(pseudo, test_rows)})
         rng = np.random.RandomState(SEED)
+    trn = trn + pseudo
+    if pseudo:
+        print(f"self-training: {len(pseudo)} pseudo-labelled test queries added")
 
     tok = AutoTokenizer.from_pretrained(args.model)
     model = AutoModel.from_pretrained(args.model).to(device)
@@ -83,12 +94,13 @@ def main():
             items = [id2text[inst["item_id"]] for inst in batch]
             if args.hard_negs:
                 for inst in batch:
-                    pool = [d for d in cands[row_of[inst["query_id"]], :args.neg_depth] if d != id2idx[inst["item_id"]]]
+                    pool = [d for d in cand_of[inst["query_id"]][:args.neg_depth] if d != id2idx[inst["item_id"]]]
                     items += [docs[d] for d in rng.choice(pool, args.hard_negs, replace=False)]
             q = pool_reviews(embed(model, tok, reviews, REV_LEN, device))
             d = embed(model, tok, items, DOC_LEN, device)
             logits = q @ d.T / args.tau
-            loss = F.cross_entropy(logits, torch.arange(len(batch), device=device))
+            w = torch.tensor([inst.get("weight", 1.0) for inst in batch], device=device)
+            loss = (F.cross_entropy(logits, torch.arange(len(batch), device=device), reduction="none") * w).mean()
             postfix = {"rank": f"{loss.item():.4f}"}
             if args.aspect_weight > 0:
                 y = torch.tensor([cat2idx[inst["category_path"]] for inst in batch], device=device)

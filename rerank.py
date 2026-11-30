@@ -6,6 +6,10 @@ bi-encoder: each group is the gold item plus negatives sampled from the hybrid c
 training query. At inference the top-`depth` hybrid candidates are rescored, and the cross-encoder
 ranking is fused with the hybrid ranking by weighted RRF (beta chosen on validation; beta = 1 is the
 cross-encoder alone).
+
+Optional self-training (--pseudo, lecture 6 / P2c): confidently pseudo-labelled test queries
+(pseudo.py) join the training queries, with negatives from their own test candidates and the
+loss scaled by their weight.
 """
 import argparse
 
@@ -15,8 +19,8 @@ import torch.nn.functional as F
 from tqdm import tqdm
 from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_linear_schedule_with_warmup
 
-from common import (OUT_DIR, SEED, amp, get_device, item_text, load_data, log_result, recall_at_k,
-                    review_texts, set_seed, write_submission)
+from common import (OUT_DIR, SEED, amp, get_device, item_text, load_data, load_pseudo, log_result,
+                    recall_at_k, review_texts, set_seed, write_submission)
 from dense import BASE_MODEL
 from hybrid import ALPHAS, rrf
 
@@ -47,13 +51,15 @@ def train(model, tok, trn, cands, gold, docs, args, device):
         bar = tqdm(range(0, len(perm) - args.batch_q + 1, args.batch_q), desc=f"epoch {epoch + 1}/{args.epochs}")
         for start in bar:
             queries, items = [], []
-            for i in perm[start:start + args.batch_q]:
+            batch = perm[start:start + args.batch_q]
+            for i in batch:
                 negs = [d for d in cands[i, :args.neg_depth] if d != gold[i]]
                 negs = rng.choice(negs, args.group - 1, replace=False)
                 queries += [query_text(trn[i])] * args.group
                 items += [docs[gold[i]]] + [docs[d] for d in negs]
             logits = score(model, tok, queries, items, args.max_len, device).view(args.batch_q, args.group)
-            loss = F.cross_entropy(logits, target)
+            w = torch.tensor([trn[i].get("weight", 1.0) for i in batch], device=device)
+            loss = (F.cross_entropy(logits, target, reduction="none") * w).mean()
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
@@ -96,6 +102,7 @@ def main():
     parser.add_argument("--depth", type=int, default=50, help="hybrid candidates rescored per query")
     parser.add_argument("--name", default="rerank")
     parser.add_argument("--skip_test", action="store_true", help="validation only (no test predictions)")
+    parser.add_argument("--pseudo", default="", help="pseudo labels for test queries (pseudo.py)")
     parser.add_argument("--max_steps", type=int, default=0, help="debug: stop training after N steps")
     args = parser.parse_args()
 
@@ -110,7 +117,12 @@ def main():
     tok = AutoTokenizer.from_pretrained(args.model)
     model = AutoModelForSequenceClassification.from_pretrained(args.model, num_labels=1).to(device)
     if not args.skip_train:
-        train(model, tok, trn, cands["trn"], [id2idx[x["item_id"]] for x in trn], docs, args, device)
+        trn_cands = cands["trn"]
+        if args.pseudo:
+            pseudo, rows = load_pseudo(args.pseudo, test)
+            print(f"self-training: {len(pseudo)} pseudo-labelled test queries added")
+            trn, trn_cands = trn + pseudo, np.concatenate([trn_cands, cands["test"][rows]])
+        train(model, tok, trn, trn_cands, [id2idx[x["item_id"]] for x in trn], docs, args, device)
         model.save_pretrained(args.out)
         tok.save_pretrained(args.out)
         print(f"saved reranker to {args.out}")

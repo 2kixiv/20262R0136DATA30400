@@ -80,6 +80,24 @@ def load_data():
     return catalog, trn, val, test
 
 
+def load_pseudo(path, test):
+    """Self-training (lecture 6, P2c): test instances with a pseudo label written by pseudo.py.
+
+    Returns (instances, test_rows). Each instance is a copy of the test query with `item_id` set
+    to its pseudo label and `weight` scaling its loss (confidence-weighted pseudo labels,
+    lecture 15); `test_rows` are their rows in test order (to look up saved candidates).
+    """
+    with open(path, encoding="utf-8") as f:
+        labels = json.load(f)
+    insts, rows = [], []
+    for r, x in enumerate(test):
+        if x["query_id"] in labels:
+            item_id, w = labels[x["query_id"]]
+            insts.append(dict(x, item_id=item_id, weight=w))
+            rows.append(r)
+    return insts, np.array(rows, dtype=int)
+
+
 def recall_at_k(ranked_ids, gold_ids, k=TOP_K):
     return float(np.mean([g in r[:k] for r, g in zip(ranked_ids, gold_ids)]))
 
