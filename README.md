@@ -24,7 +24,7 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 | `pseudo.py` (round 2) + `finetune.py --pseudo` + `dense.py` | Self-training round 2: new pseudo labels from the round-1 final and hybrid rankings (4,634 test queries, weight 0.666); the bi-encoder is retrained from bert-base with them | 0.5335 | TBD |
 | `hybrid.py` (round-2 bi-encoder) | Same fusion, α = 0.3 | 0.5630 | TBD |
 | `rerank.py --pseudo` (round 2) | Cross-encoder retrained from bert-base on the round-2 hybrid candidates with the round-2 pseudo labels; β = 0.7 | 0.6395 | 0.6787 |
-| `rerank.py --pseudo --max_len 512` | **Final**: the same cross-encoder with 512 input tokens instead of 384 (384 tokens cut 87% of review–item pairs); β = 0.6 | **0.6610** | TBD |
+| `rerank.py --pseudo --max_len 512` | **Final**: the same cross-encoder with 512 input tokens instead of 384 (384 tokens cut 87% of review–item pairs); β = 0.6 | **0.6610** | **0.6968** |
 
 Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi-encoder alone):
 
