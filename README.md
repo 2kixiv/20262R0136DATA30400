@@ -5,7 +5,7 @@ Metric: Recall@10.
 
 ## Methods
 
-Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cross-encoder reranking**, with the bi-encoder trained for 4 epochs with hard negatives, the cross-encoder trained on its candidates, and both stages retrained once with confidence-weighted pseudo labels for test queries (self-training, `rerank_st2`).
+Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cross-encoder reranking**, with the bi-encoder trained for 4 epochs with hard negatives, the cross-encoder trained on its candidates, and both stages retrained twice with confidence-weighted pseudo labels for test queries (two rounds of self-training, `rerank_st3`).
 
 | Script | Method | Val Recall@10 | Kaggle Recall@10 |
 |---|---|---|---|
@@ -20,7 +20,10 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 | `rerank.py --neg_depth 50` | Cross-encoder retrained on the new hybrid candidates, negatives sampled from the top 50; reranks the new hybrid top 50, β = 0.6 | 0.6300 | TBD |
 | `pseudo.py` + `finetune.py --pseudo` + `dense.py` | Self-training: 5,141 test queries whose final and hybrid top-1 agree get that item as a pseudo label, weighted 0.597 (the rule's top-1 precision on validation); the stronger bi-encoder is retrained with them | 0.5325 | TBD |
 | `hybrid.py` (self-trained bi-encoder) | Same fusion, α = 0.3 | 0.5655 | TBD |
-| `rerank.py --pseudo` | **Final**: cross-encoder retrained on the self-trained hybrid candidates with the pseudo-labelled queries added; β = 0.8 | **0.6330** | TBD |
+| `rerank.py --pseudo` | Cross-encoder retrained on the self-trained hybrid candidates with the pseudo-labelled queries added; β = 0.8 | 0.6330 | TBD |
+| `pseudo.py` (round 2) + `finetune.py --pseudo` + `dense.py` | Self-training round 2: new pseudo labels from the round-1 final and hybrid rankings (4,634 test queries, weight 0.666); the bi-encoder is retrained from bert-base with them | 0.5335 | TBD |
+| `hybrid.py` (round-2 bi-encoder) | Same fusion, α = 0.3 | 0.5630 | TBD |
+| `rerank.py --pseudo` (round 2) | **Final**: cross-encoder retrained from bert-base on the round-2 hybrid candidates with the round-2 pseudo labels; β = 0.7 | **0.6395** | TBD |
 
 Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi-encoder alone):
 
@@ -84,9 +87,11 @@ Self-training (`pseudo.py`, then `--pseudo outputs/pseudo.json` for `finetune.py
 |---|---|---|---|---|---|
 | no self-training | 0.5185 | 0.5520 (α=0.4) | 0.8045 | 0.6050 | 0.6300 (β=0.6) |
 | reranker only (stage 1 unchanged) | 0.5185 | 0.5520 (α=0.4) | 0.8045 | 0.6150 | 0.6300 (β=0.6) |
-| bi-encoder and reranker | **0.5325** | **0.5655** (α=0.3) | **0.8120** | **0.6180** | **0.6330** (β=0.8) |
+| bi-encoder and reranker | 0.5325 | **0.5655** (α=0.3) | **0.8120** | 0.6180 | 0.6330 (β=0.8) |
+| round 2 (both stages, new pseudo labels) | **0.5335** | 0.5630 (α=0.3) | 0.8080 | 0.6150 | **0.6395** (β=0.7) |
 
 Retraining only the reranker improved the cross-encoder but not the fused ranking. Retraining the bi-encoder too improved every stage.
+Round 2 builds new pseudo labels from the round-1 final (`rerank_st2`) and hybrid (`hybrid_st`) rankings with the same rule: 20.6% of validation queries pass it with top-1 precision 0.666, and 4,634 test queries get a label (weight 0.666). Both models are retrained from bert-base with the round-1 recipe. The first stage stayed about the same (hybrid 0.5630 vs 0.5655), but the final ranking rose to 0.6395 (+0.65%p, 13 validation queries).
 
 To reproduce the 4-epoch row: `python finetune.py --epochs 4 --out outputs/bert_ft_e4 && python hybrid.py --model outputs/bert_ft_e4 --name hybrid_e4 && python rerank.py --skip_train --model outputs/reranker --cands outputs/hybrid_e4_cands.npz --name rerank_e4 --skip_test`.
 
@@ -103,7 +108,7 @@ cross-entropy is added to the ranking loss. The head is discarded after training
 The category loss lowered recall, so the final pipeline keeps λ = 0. To reproduce a row:
 `python finetune.py --aspect_weight 0.2 --out outputs/bert_ft_mtl0.2 && python hybrid.py --model outputs/bert_ft_mtl0.2 --name hybrid_mtl0.2`.
 
-Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4). On that GPU the hybrid step takes about 12 minutes, reranker training about 28 minutes, 4-epoch fine-tuning with hard negatives about 32 minutes (8 min/epoch vs 6 without), and reranking validation + test at depth 50 (about 1.1 million pairs) about 90 minutes per run. Self-training adds about 3.3 hours (bi-encoder about 41 minutes at 10 min/epoch, reranker about 36 minutes, reranking about 90 minutes). The whole `run.sh` takes about 9 hours.
+Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4). On that GPU the hybrid step takes about 12 minutes, reranker training about 28 minutes, 4-epoch fine-tuning with hard negatives about 32 minutes (8 min/epoch vs 6 without), and reranking validation + test at depth 50 (about 1.1 million pairs) about 90 minutes per run. Each self-training round adds about 3.3 hours (bi-encoder about 41 minutes at 10 min/epoch, reranker about 36 minutes, reranking about 90 minutes). The whole `run.sh` takes about 12 hours.
 Validation = 2,000 train instances held out with seed 42 (`common.load_data`); fine-tuning uses the other 18,000.
 
 Pretrained model: [`google-bert/bert-base-uncased`](https://huggingface.co/google-bert/bert-base-uncased).
@@ -125,7 +130,7 @@ catalog.json  train_gold.json  test_queries.json  category_taxonomy.txt
 bash run.sh
 ```
 
-`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/rerank_st2.csv`: self-trained bi-encoder → hybrid → self-trained cross-encoder) to `2021270653_final.csv`.
+`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/rerank_st3.csv`: round-2 self-trained bi-encoder → hybrid → round-2 self-trained cross-encoder) to `2021270653_final.csv`.
 Per-method submissions go to `outputs/<name>.csv` and validation scores to `outputs/val_results.tsv`.
 Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 
