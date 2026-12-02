@@ -5,7 +5,7 @@ Metric: Recall@10.
 
 ## Methods
 
-Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cross-encoder reranking**, with the bi-encoder trained for 4 epochs with hard negatives, the cross-encoder trained on its candidates, and both stages retrained twice with confidence-weighted pseudo labels for test queries (two rounds of self-training, `rerank_st3`).
+Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cross-encoder reranking**, with the bi-encoder trained for 4 epochs with hard negatives, the cross-encoder trained on its candidates, and both stages retrained twice with confidence-weighted pseudo labels for test queries (two rounds of self-training), with the cross-encoder reading 512 tokens (`rerank_st3_l512`).
 
 | Script | Method | Val Recall@10 | Kaggle Recall@10 |
 |---|---|---|---|
@@ -23,7 +23,8 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 | `rerank.py --pseudo` | Cross-encoder retrained on the self-trained hybrid candidates with the pseudo-labelled queries added; β = 0.8 | 0.6330 | TBD |
 | `pseudo.py` (round 2) + `finetune.py --pseudo` + `dense.py` | Self-training round 2: new pseudo labels from the round-1 final and hybrid rankings (4,634 test queries, weight 0.666); the bi-encoder is retrained from bert-base with them | 0.5335 | TBD |
 | `hybrid.py` (round-2 bi-encoder) | Same fusion, α = 0.3 | 0.5630 | TBD |
-| `rerank.py --pseudo` (round 2) | **Final**: cross-encoder retrained from bert-base on the round-2 hybrid candidates with the round-2 pseudo labels; β = 0.7 | **0.6395** | TBD |
+| `rerank.py --pseudo` (round 2) | Cross-encoder retrained from bert-base on the round-2 hybrid candidates with the round-2 pseudo labels; β = 0.7 | 0.6395 | 0.6787 |
+| `rerank.py --pseudo --max_len 512` | **Final**: the same cross-encoder with 512 input tokens instead of 384 (384 tokens cut 87% of review–item pairs); β = 0.6 | **0.6610** | TBD |
 
 Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi-encoder alone):
 
@@ -108,7 +109,7 @@ cross-entropy is added to the ranking loss. The head is discarded after training
 The category loss lowered recall, so the final pipeline keeps λ = 0. To reproduce a row:
 `python finetune.py --aspect_weight 0.2 --out outputs/bert_ft_mtl0.2 && python hybrid.py --model outputs/bert_ft_mtl0.2 --name hybrid_mtl0.2`.
 
-Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4). On that GPU the hybrid step takes about 12 minutes, reranker training about 28 minutes, 4-epoch fine-tuning with hard negatives about 32 minutes (8 min/epoch vs 6 without), and reranking validation + test at depth 50 (about 1.1 million pairs) about 90 minutes per run. Each self-training round adds about 3.3 hours (bi-encoder about 41 minutes at 10 min/epoch, reranker about 36 minutes, reranking about 90 minutes). The whole `run.sh` takes about 12 hours.
+Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4). On that GPU the hybrid step takes about 12 minutes, reranker training about 28 minutes, 4-epoch fine-tuning with hard negatives about 32 minutes (8 min/epoch vs 6 without), and reranking validation + test at depth 50 (about 1.1 million pairs) about 90 minutes per run. Each self-training round adds about 3.3 hours (bi-encoder about 41 minutes at 10 min/epoch, reranker about 36 minutes, reranking about 90 minutes). The 512-token cross-encoder takes about 46 minutes to train and about 100 minutes to rerank validation + test. The whole `run.sh` takes about 15 hours.
 Validation = 2,000 train instances held out with seed 42 (`common.load_data`); fine-tuning uses the other 18,000.
 
 Pretrained model: [`google-bert/bert-base-uncased`](https://huggingface.co/google-bert/bert-base-uncased).
@@ -130,7 +131,7 @@ catalog.json  train_gold.json  test_queries.json  category_taxonomy.txt
 bash run.sh
 ```
 
-`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/rerank_st3.csv`: round-2 self-trained bi-encoder → hybrid → round-2 self-trained cross-encoder) to `2021270653_final.csv`.
+`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/rerank_st3_l512.csv`: round-2 self-trained bi-encoder → hybrid → round-2 self-trained cross-encoder with 512 input tokens) to `2021270653_final.csv`.
 Per-method submissions go to `outputs/<name>.csv` and validation scores to `outputs/val_results.tsv`.
 Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 

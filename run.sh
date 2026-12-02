@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 PYTHON=${PYTHON:-python}
-FINAL=${FINAL:-rerank_st3}     # which outputs/<name>.csv becomes the Kaggle file
+FINAL=${FINAL:-rerank_st3_l512}     # which outputs/<name>.csv becomes the Kaggle file
 export TOKENIZERS_PARALLELISM=false
 # On SageMaker only /home/ec2-user/SageMaker survives a stop, so keep the HF cache there.
 if [ -d /home/ec2-user/SageMaker ]; then export HF_HOME=/home/ec2-user/SageMaker/hf; fi
@@ -40,6 +40,8 @@ if [ -d /home/ec2-user/SageMaker ]; then export HF_HOME=/home/ec2-user/SageMaker
 "$PYTHON" dense.py --model outputs/bert_ft_st3 --name dense_ft_st3
 "$PYTHON" hybrid.py --model outputs/bert_ft_st3 --name hybrid_st3
 "$PYTHON" rerank.py --cands outputs/hybrid_st3_cands.npz --neg_depth 50 --pseudo outputs/pseudo2.json --out outputs/reranker_st3 --name rerank_st3
+# Same cross-encoder with 512 input tokens instead of 384 (384 cut 87% of review/item pairs).
+"$PYTHON" rerank.py --cands outputs/hybrid_st3_cands.npz --neg_depth 50 --pseudo outputs/pseudo2.json --max_len 512 --out outputs/reranker_st3_l512 --name rerank_st3_l512
 
 cp "outputs/${FINAL}.csv" 2021270653_final.csv
 echo "Final submission: 2021270653_final.csv (from outputs/${FINAL}.csv)"
