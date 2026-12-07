@@ -27,8 +27,8 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 | `rerank.py --pseudo --max_len 512` | The same cross-encoder with 512 input tokens instead of 384 (384 tokens cut 87% of review–item pairs); β = 0.6 | 0.6610 | 0.6968 |
 | `rerank.py --model microsoft/deberta-v3-base --grad_ckpt --infer_bs 64` | The same 512-token recipe with a DeBERTa-v3-base cross-encoder instead of BERT; β = 0.9 (cross-encoder alone 0.6780) | 0.6800 | 0.7334 |
 | `ensemble.py` | **Final**: weighted RRF of the DeBERTa and BERT-512 final top-10 rankings, score(d) = w/rank_DeBERTa(d) + (1−w)/rank_BERT(d); w = 0.5 chosen on validation | **0.6935** | **0.7356** |
-| `ensemble.py --demote 0.1` | Weighted RRF of six runs (DeBERTa 0.3, BERT-512 0.3; round-2, round-1 and no-self-training cross-encoders and the round-2 hybrid 0.1 each); the fused score of every training gold item is multiplied by 0.1 | 0.7370 | TBD |
-| `ensemble.py --demote 0` | The same six-run fusion with training gold items removed | 0.7480 | TBD |
+| `ensemble.py --demote 0.1` | Weighted RRF of six runs (DeBERTa 0.3, BERT-512 0.3; round-2, round-1 and no-self-training cross-encoders and the round-2 hybrid 0.1 each); the fused score of every training gold item is multiplied by 0.1 | 0.7370 | 0.6526 |
+| `ensemble.py --demote 0` | The same six-run fusion with training gold items removed | 0.7480 | 0.4572 |
 
 Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi-encoder alone):
 
@@ -130,6 +130,8 @@ Training gold items (`ensemble.py --demote`). All 20,000 training queries have d
 |---|---|---|---|---|
 | DeBERTa + BERT-512 (0.5 / 0.5) | 0.6935 | – | 0.7250 | 0.7260 |
 | six runs (0.3, 0.3, 0.1 × 4) | 0.6855 | 0.7190 | 0.7370 | 0.7480 |
+
+On Kaggle the opposite happened: removal scored 0.4572 and demotion 0.6526, against 0.7356 for the final submission. So many test queries do have a training gold item as their answer, as the TA warned (removal alone lost at least 28% of test queries). Our validation split cannot show this: validation queries are held-out training queries, and no two training queries share a gold item, so a validation gold is never a training gold. The final submission therefore keeps all items (`ensemble_deb_l512`).
 Validation = 2,000 train instances held out with seed 42 (`common.load_data`); fine-tuning uses the other 18,000.
 
 Pretrained model: [`google-bert/bert-base-uncased`](https://huggingface.co/google-bert/bert-base-uncased).
