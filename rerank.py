@@ -1,7 +1,8 @@
 """Second stage: cross-encoder reranking of the hybrid candidates (lecture 11, assignment P4b).
 
-[CLS] five reviews [SEP] item text [SEP] -> BERT -> linear -> relevance score, so reviews and item
-attend to each other token by token. Trained with the same list-wise contrastive loss as the
+[CLS] five reviews [SEP] item text [SEP] -> encoder -> linear -> relevance score, so reviews and item
+attend to each other token by token. The encoder is bert-base by default; `--model` swaps in another
+pre-trained encoder (e.g. microsoft/deberta-v3-base, pre-trained only on general text). Trained with the same list-wise contrastive loss as the
 bi-encoder: each group is the gold item plus negatives sampled from the hybrid candidates of the
 training query. At inference the top-`depth` hybrid candidates are rescored, and the cross-encoder
 ranking is fused with the hybrid ranking by weighted RRF (beta chosen on validation; beta = 1 is the
@@ -104,6 +105,9 @@ def main():
     parser.add_argument("--skip_test", action="store_true", help="validation only (no test predictions)")
     parser.add_argument("--pseudo", default="", help="pseudo labels for test queries (pseudo.py)")
     parser.add_argument("--max_steps", type=int, default=0, help="debug: stop training after N steps")
+    parser.add_argument("--infer_bs", type=int, default=256, help="pairs per inference batch (memory only)")
+    parser.add_argument("--grad_ckpt", action="store_true",
+                        help="gradient checkpointing: same gradients, less GPU memory, slower")
     args = parser.parse_args()
 
     set_seed()
@@ -116,6 +120,8 @@ def main():
 
     tok = AutoTokenizer.from_pretrained(args.model)
     model = AutoModelForSequenceClassification.from_pretrained(args.model, num_labels=1).to(device)
+    if args.grad_ckpt and not args.skip_train:
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     if not args.skip_train:
         trn_cands = cands["trn"]
         if args.pseudo:
@@ -129,7 +135,7 @@ def main():
 
     gold = [x["item_id"] for x in val]
     hybrid_val = cands["val"][:, :args.depth]
-    ce_val = rerank(model, tok, val, cands["val"], docs, args, device)
+    ce_val = rerank(model, tok, val, cands["val"], docs, args, device, args.infer_bs)
     scores = {b: recall_at_k(ids[rrf(ce_val, hybrid_val, b)].tolist(), gold) for b in ALPHAS}
     for b, r in scores.items():
         print(f"beta={b:.1f}  val Recall@10={r:.4f}")
@@ -142,7 +148,7 @@ def main():
 
     if args.skip_test:
         return
-    ce_test = rerank(model, tok, test, cands["test"], docs, args, device)
+    ce_test = rerank(model, tok, test, cands["test"], docs, args, device, args.infer_bs)
     test_top = rrf(ce_test, cands["test"][:, :args.depth], best)
     write_submission(OUT_DIR / f"{args.name}.csv", test, ids[test_top].tolist(), set(ids))
 
