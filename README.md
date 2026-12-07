@@ -27,6 +27,8 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 | `rerank.py --pseudo --max_len 512` | The same cross-encoder with 512 input tokens instead of 384 (384 tokens cut 87% of review–item pairs); β = 0.6 | 0.6610 | 0.6968 |
 | `rerank.py --model microsoft/deberta-v3-base --grad_ckpt --infer_bs 64` | The same 512-token recipe with a DeBERTa-v3-base cross-encoder instead of BERT; β = 0.9 (cross-encoder alone 0.6780) | 0.6800 | 0.7334 |
 | `ensemble.py` | **Final**: weighted RRF of the DeBERTa and BERT-512 final top-10 rankings, score(d) = w/rank_DeBERTa(d) + (1−w)/rank_BERT(d); w = 0.5 chosen on validation | **0.6935** | **0.7356** |
+| `ensemble.py --demote 0.1` | Weighted RRF of six runs (DeBERTa 0.3, BERT-512 0.3; round-2, round-1 and no-self-training cross-encoders and the round-2 hybrid 0.1 each); the fused score of every training gold item is multiplied by 0.1 | 0.7370 | TBD |
+| `ensemble.py --demote 0` | The same six-run fusion with training gold items removed | 0.7480 | TBD |
 
 Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi-encoder alone):
 
@@ -121,6 +123,13 @@ Ensemble weight sweep on validation (`ensemble.py`; w = 1 is DeBERTa alone, w = 
 | Recall@10 | 0.6610 | 0.6705 | 0.6735 | 0.6830 | 0.6830 | **0.6935** | 0.6880 | 0.6885 | 0.6865 | 0.6845 | 0.6800 |
 
 Every weight from 0.3 to 0.9 beats both rerankers alone, so the two backbones make different mistakes. At w = 0.5, an item that only DeBERTa ranks r and a different item that only BERT ranks r get equal scores, and ties keep DeBERTa's order, so part of the peak may come from that tie-breaking. The two runs' hybrid candidates come from different GPUs (L4 and RTX 4090).
+
+Training gold items (`ensemble.py --demote`). All 20,000 training queries have different gold items, so the dataset was built without reusing a product, and 45.6% of the hybrid top-50 slots of validation queries (42.9% of our test top-1 predictions) are training gold items. We asked on the LMS Q&A board whether training gold items may be removed from, or scored lower for, test queries. The TA answered: "It's up to you. However, training gold items can still be correct answers to test queries." This uses only `train_gold.json`, never test labels. Because such items can still be answers, we compare removal (λ = 0) with demotion (λ = 0.1, the item stays but rarely in the top 10) on Kaggle. On validation only the 18,000 training-split golds are demoted, and validation golds are never training golds, so validation overstates the gain. Two reranker runs give too few replacement candidates once those items are removed (λ = 0: 0.7260), so six runs are fused:
+
+| Runs fused | λ = 1 | λ = 0.3 | λ = 0.1 | λ = 0 |
+|---|---|---|---|---|
+| DeBERTa + BERT-512 (0.5 / 0.5) | 0.6935 | – | 0.7250 | 0.7260 |
+| six runs (0.3, 0.3, 0.1 × 4) | 0.6855 | 0.7190 | 0.7370 | 0.7480 |
 Validation = 2,000 train instances held out with seed 42 (`common.load_data`); fine-tuning uses the other 18,000.
 
 Pretrained model: [`google-bert/bert-base-uncased`](https://huggingface.co/google-bert/bert-base-uncased).
@@ -169,7 +178,7 @@ Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 - `finetune.py`: contrastive fine-tuning of the bi-encoder (optional hard negatives, aspect head, pseudo-labelled test queries)
 - `hybrid.py`: weighted reciprocal rank fusion of BM25 and the fine-tuned bi-encoder; saves the fused top-50 candidates
 - `rerank.py`: cross-encoder reranker trained on the hybrid candidates (optional pseudo-labelled test queries)
-- `ensemble.py`: weighted RRF of two finished runs (validation picks the weight; reads `outputs/<name>_val.npz` and `outputs/<name>.csv`)
+- `ensemble.py`: weighted RRF of finished runs, optionally demoting training gold items (reads `outputs/<name>_val.npz` or `<name>_cands.npz`, and `outputs/<name>.csv`)
 - `pseudo.py`: confidence-filtered, weighted pseudo labels for test queries (self-training)
 - `case_study.py`: validation error analysis for the report (reads `outputs/<name>_val.npz` from `rerank.py`; writes `outputs/case_study.md`)
 - `run.sh`: full pipeline

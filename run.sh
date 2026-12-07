@@ -50,6 +50,13 @@ export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
   --max_len 512 --out outputs/reranker_st3_deb --name rerank_st3_deb --grad_ckpt --infer_bs 64
 # Ensemble: weighted RRF of the DeBERTa and BERT-512 top-10 rankings (weight chosen on validation; no GPU needed).
 "$PYTHON" ensemble.py --runs rerank_st3_deb rerank_st3_l512 --name ensemble_deb_l512
+# Training gold items: every training query has a different gold item, so they are unlikely answers for other queries.
+# The TA answered on the LMS Q&A board that lowering or removing them is up to us, but that they can still be test answers,
+# so both removal (0) and demotion (x0.1) are produced. Six runs are fused so that removed items leave enough candidates.
+for LAM in 0 0.1; do
+  "$PYTHON" ensemble.py --runs rerank_st3_deb rerank_st3_l512 rerank_st3 rerank_st2 rerank2_nd50 hybrid_st3 \
+    --weights 0.3 0.3 0.1 0.1 0.1 0.1 --demote $LAM --name ensemble6_demote$LAM
+done
 
 cp "outputs/${FINAL}.csv" 2021270653_final.csv
 echo "Final submission: 2021270653_final.csv (from outputs/${FINAL}.csv)"
