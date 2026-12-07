@@ -2,13 +2,13 @@
 # Reproduce every result: BM25 -> zero-shot BERT -> fine-tuned BERT (LTR) -> hybrid -> cross-encoder rerank,
 # then the stronger stage 1 (4 epochs + hard negatives from the first hybrid) and a cross-encoder retrained on its candidates,
 # then self-training: confident test predictions become weighted pseudo labels and both stages are retrained with them (two rounds),
-# and finally the cross-encoder backbone is swapped from BERT to DeBERTa-v3-base.
+# then the cross-encoder backbone is swapped from BERT to DeBERTa-v3-base, and finally the DeBERTa and BERT rankings are fused.
 # Usage: bash run.sh            (PYTHON=/path/to/python bash run.sh to pick an interpreter)
 set -euo pipefail
 cd "$(dirname "$0")"
 
 PYTHON=${PYTHON:-python}
-FINAL=${FINAL:-rerank_st3_deb}     # which outputs/<name>.csv becomes the Kaggle file
+FINAL=${FINAL:-ensemble_deb_l512}     # which outputs/<name>.csv becomes the Kaggle file
 export TOKENIZERS_PARALLELISM=false
 # On SageMaker only /home/ec2-user/SageMaker survives a stop, so keep the HF cache there.
 if [ -d /home/ec2-user/SageMaker ]; then export HF_HOME=/home/ec2-user/SageMaker/hf; fi
@@ -48,6 +48,8 @@ if [ -d /home/ec2-user/SageMaker ]; then export HF_HOME=/home/ec2-user/SageMaker
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 "$PYTHON" rerank.py --model microsoft/deberta-v3-base --cands outputs/hybrid_st3_cands.npz --neg_depth 50 --pseudo outputs/pseudo2.json \
   --max_len 512 --out outputs/reranker_st3_deb --name rerank_st3_deb --grad_ckpt --infer_bs 64
+# Ensemble: weighted RRF of the DeBERTa and BERT-512 top-10 rankings (weight chosen on validation; no GPU needed).
+"$PYTHON" ensemble.py --runs rerank_st3_deb rerank_st3_l512 --name ensemble_deb_l512
 
 cp "outputs/${FINAL}.csv" 2021270653_final.csv
 echo "Final submission: 2021270653_final.csv (from outputs/${FINAL}.csv)"

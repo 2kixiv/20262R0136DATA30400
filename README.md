@@ -5,7 +5,7 @@ Metric: Recall@10.
 
 ## Methods
 
-Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cross-encoder reranking**, with the bi-encoder trained for 4 epochs with hard negatives, the cross-encoder trained on its candidates, and both stages retrained twice with confidence-weighted pseudo labels for test queries (two rounds of self-training), with the cross-encoder reading 512 tokens and its backbone swapped from BERT to DeBERTa-v3-base (`rerank_st3_deb`).
+Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cross-encoder reranking**, with the bi-encoder trained for 4 epochs with hard negatives, the cross-encoder trained on its candidates, and both stages retrained twice with confidence-weighted pseudo labels for test queries (two rounds of self-training), with the cross-encoder reading 512 tokens and its backbone swapped from BERT to DeBERTa-v3-base, fused with the BERT-512 ranking by weighted RRF (`ensemble_deb_l512`).
 
 | Script | Method | Val Recall@10 | Kaggle Recall@10 |
 |---|---|---|---|
@@ -25,7 +25,8 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 | `hybrid.py` (round-2 bi-encoder) | Same fusion, α = 0.3 | 0.5630 | TBD |
 | `rerank.py --pseudo` (round 2) | Cross-encoder retrained from bert-base on the round-2 hybrid candidates with the round-2 pseudo labels; β = 0.7 | 0.6395 | 0.6787 |
 | `rerank.py --pseudo --max_len 512` | The same cross-encoder with 512 input tokens instead of 384 (384 tokens cut 87% of review–item pairs); β = 0.6 | 0.6610 | 0.6968 |
-| `rerank.py --model microsoft/deberta-v3-base --grad_ckpt --infer_bs 64` | **Final**: the same 512-token recipe with a DeBERTa-v3-base cross-encoder instead of BERT; β = 0.9 (cross-encoder alone 0.6780) | **0.6800** | **0.7334** |
+| `rerank.py --model microsoft/deberta-v3-base --grad_ckpt --infer_bs 64` | The same 512-token recipe with a DeBERTa-v3-base cross-encoder instead of BERT; β = 0.9 (cross-encoder alone 0.6780) | 0.6800 | 0.7334 |
+| `ensemble.py` | **Final**: weighted RRF of the DeBERTa and BERT-512 final top-10 rankings, score(d) = w/rank_DeBERTa(d) + (1−w)/rank_BERT(d); w = 0.5 chosen on validation | **0.6935** | TBD |
 
 Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi-encoder alone):
 
@@ -112,6 +113,14 @@ The category loss lowered recall, so the final pipeline keeps λ = 0. To reprodu
 
 Validation scores are from one run on an AWS SageMaker ml.g6.2xlarge (NVIDIA L4). On that GPU the hybrid step takes about 12 minutes, reranker training about 28 minutes, 4-epoch fine-tuning with hard negatives about 32 minutes (8 min/epoch vs 6 without), and reranking validation + test at depth 50 (about 1.1 million pairs) about 90 minutes per run. Each self-training round adds about 3.3 hours (bi-encoder about 41 minutes at 10 min/epoch, reranker about 36 minutes, reranking about 90 minutes). The 512-token cross-encoder takes about 46 minutes to train and about 100 minutes to rerank validation + test. The whole `run.sh` takes about 15 hours.
 The DeBERTa-v3-base reranker needs more GPU memory than BERT (disentangled attention): without gradient checkpointing its training ran out of memory on the L4, so `run.sh` uses `--grad_ckpt` (training peak 5.7 GB) and `--infer_bs 64` (inference peak 7.5 GB). Its first run on the L4 reached validation 0.6855 (β = 0.8), but the AWS credit ran out before test inference finished. The submitted `rerank_st3_deb` predictions therefore come from a second run of the stages it depends on (`bert_ft` → `hybrid` → `bert_ft_st3` → `hybrid_st3` → DeBERTa, with the same code and `pseudo2.json`) on a rented NVIDIA RTX 4090 (torch 2.14.1, CUDA 13.2, transformers 4.41.0). That run scored hybrid 0.5100 / 0.5560 (L4: 0.5040 / 0.5630) and DeBERTa 0.6800, so GPU nondeterminism moves validation scores by up to about 0.7 points (about 14 queries). On the 4090, DeBERTa training took 1 h 17 min (0.8 s/step vs 2.6 on the L4) and reranking validation + test about 2.2 hours.
+
+Ensemble weight sweep on validation (`ensemble.py`; w = 1 is DeBERTa alone, w = 0 is BERT-512 alone):
+
+| w | 0.0 | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Recall@10 | 0.6610 | 0.6705 | 0.6735 | 0.6830 | 0.6830 | **0.6935** | 0.6880 | 0.6885 | 0.6865 | 0.6845 | 0.6800 |
+
+Every weight from 0.3 to 0.9 beats both rerankers alone, so the two backbones make different mistakes. At w = 0.5, an item that only DeBERTa ranks r and a different item that only BERT ranks r get equal scores, and ties keep DeBERTa's order, so part of the peak may come from that tie-breaking. The two runs' hybrid candidates come from different GPUs (L4 and RTX 4090).
 Validation = 2,000 train instances held out with seed 42 (`common.load_data`); fine-tuning uses the other 18,000.
 
 Pretrained model: [`google-bert/bert-base-uncased`](https://huggingface.co/google-bert/bert-base-uncased).
@@ -134,7 +143,7 @@ catalog.json  train_gold.json  test_queries.json  category_taxonomy.txt
 bash run.sh
 ```
 
-`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/rerank_st3_deb.csv`: round-2 self-trained bi-encoder → hybrid → round-2 self-trained DeBERTa-v3-base cross-encoder with 512 input tokens) to `2021270653_final.csv`.
+`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/ensemble_deb_l512.csv`: round-2 self-trained bi-encoder → hybrid → round-2 self-trained DeBERTa-v3-base and BERT cross-encoders with 512 input tokens → weighted RRF of the two rankings) to `2021270653_final.csv`.
 Per-method submissions go to `outputs/<name>.csv` and validation scores to `outputs/val_results.tsv`.
 Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 
@@ -160,6 +169,7 @@ Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 - `finetune.py`: contrastive fine-tuning of the bi-encoder (optional hard negatives, aspect head, pseudo-labelled test queries)
 - `hybrid.py`: weighted reciprocal rank fusion of BM25 and the fine-tuned bi-encoder; saves the fused top-50 candidates
 - `rerank.py`: cross-encoder reranker trained on the hybrid candidates (optional pseudo-labelled test queries)
+- `ensemble.py`: weighted RRF of two finished runs (validation picks the weight; reads `outputs/<name>_val.npz` and `outputs/<name>.csv`)
 - `pseudo.py`: confidence-filtered, weighted pseudo labels for test queries (self-training)
 - `case_study.py`: validation error analysis for the report (reads `outputs/<name>_val.npz` from `rerank.py`; writes `outputs/case_study.md`)
 - `run.sh`: full pipeline
