@@ -37,6 +37,7 @@ def main():
     parser.add_argument("--depth", type=int, default=100, help="candidates taken from each retriever")
     parser.add_argument("--name", default="hybrid")
     parser.add_argument("--cand_k", type=int, default=50, help="fused candidates saved for reranking")
+    parser.add_argument("--alpha", type=float, default=None, help="fixed BM25 weight (default: chosen on validation)")
     args = parser.parse_args()
 
     set_seed()
@@ -60,9 +61,9 @@ def main():
     scores = {a: recall_at_k(ids[rrf(sparse["val"], dense["val"], a)].tolist(), gold) for a in ALPHAS}
     for a, r in scores.items():
         print(f"alpha={a:.1f}  val Recall@{TOP_K}={r:.4f}")
-    best = max(ALPHAS, key=scores.get)
-    print(f"best alpha = {best}")
-    log_result(f"{args.name}(alpha={best})", scores[best])
+    best = max(ALPHAS, key=scores.get) if args.alpha is None else args.alpha
+    print(f"{'best' if args.alpha is None else 'fixed'} alpha = {best}")
+    log_result(f"{args.name}(alpha={best})", scores.get(best, recall_at_k(ids[rrf(sparse["val"], dense["val"], best)].tolist(), gold)))
 
     cands = {s: rrf(sparse[s], dense[s], best, k=args.cand_k) for s in splits}
     for k in (10, 20, 30, 50):

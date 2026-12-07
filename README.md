@@ -159,6 +159,7 @@ bash run.sh
 
 `run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/ensemble_deb_l512.csv`: round-2 self-trained bi-encoder → hybrid → round-2 self-trained DeBERTa-v3-base and BERT cross-encoders with 512 input tokens → weighted RRF of the two rankings) to `2021270653_final.csv`.
 Per-method submissions go to `outputs/<name>.csv` and validation scores to `outputs/val_results.tsv`.
+`bash run_full.sh` (after `run.sh`) retrains the final pipeline on all 20,000 training instances (`FULL_TRAIN=1`, validation instances included) with the hyperparameters chosen on validation fixed (`hybrid.py --alpha`, `rerank.py --beta`), and writes `outputs/ensemble_deb_l512_full.csv`. Its validation scores are not held out.
 Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 
 ### AWS SageMaker (NVIDIA L4)

@@ -70,13 +70,21 @@ def load_categories():
 
 
 def load_data():
-    """Return catalog, train split, validation split (held-out train), test queries."""
+    """Return catalog, train split, validation split (held-out train), test queries.
+
+    With FULL_TRAIN=1 the training split is all 20,000 instances (the 18,000 followed by the
+    2,000 validation instances), for a final model that has also seen the validation products.
+    Validation scores are then no longer held out, so fixed hyperparameters must be passed in
+    (hybrid.py --alpha, rerank.py --beta) instead of being chosen on validation.
+    """
     catalog = load_json("catalog.json")
     train = load_json("train_gold.json")
     test = load_json("test_queries.json")
     perm = np.random.RandomState(SEED).permutation(len(train))
     val = [train[i] for i in perm[:N_VAL]]
     trn = [train[i] for i in perm[N_VAL:]]
+    if os.environ.get("FULL_TRAIN") == "1":
+        trn = trn + val
     return catalog, trn, val, test
 
 

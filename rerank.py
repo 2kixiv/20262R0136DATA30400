@@ -106,6 +106,7 @@ def main():
     parser.add_argument("--pseudo", default="", help="pseudo labels for test queries (pseudo.py)")
     parser.add_argument("--max_steps", type=int, default=0, help="debug: stop training after N steps")
     parser.add_argument("--infer_bs", type=int, default=256, help="pairs per inference batch (memory only)")
+    parser.add_argument("--beta", type=float, default=None, help="fixed cross-encoder weight (default: chosen on validation)")
     parser.add_argument("--grad_ckpt", action="store_true",
                         help="gradient checkpointing: same gradients, less GPU memory, slower")
     args = parser.parse_args()
@@ -139,10 +140,10 @@ def main():
     scores = {b: recall_at_k(ids[rrf(ce_val, hybrid_val, b)].tolist(), gold) for b in ALPHAS}
     for b, r in scores.items():
         print(f"beta={b:.1f}  val Recall@10={r:.4f}")
-    best = max(ALPHAS, key=scores.get)
-    print(f"best beta = {best}")
+    best = max(ALPHAS, key=scores.get) if args.beta is None else args.beta
+    print(f"{'best' if args.beta is None else 'fixed'} beta = {best}")
     log_result(f"{args.name}_ce_only", scores[1.0])
-    log_result(f"{args.name}(beta={best})", scores[best])
+    log_result(f"{args.name}(beta={best})", scores.get(best, recall_at_k(ids[rrf(ce_val, hybrid_val, best)].tolist(), gold)))
     # Validation rankings (catalog indices) for error analysis / case studies.
     np.savez(OUT_DIR / f"{args.name}_val.npz", hybrid=hybrid_val, ce=ce_val, final=rrf(ce_val, hybrid_val, best))
 
