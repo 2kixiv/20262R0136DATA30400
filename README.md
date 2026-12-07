@@ -25,7 +25,7 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 | `hybrid.py` (round-2 bi-encoder) | Same fusion, α = 0.3 | 0.5630 | TBD |
 | `rerank.py --pseudo` (round 2) | Cross-encoder retrained from bert-base on the round-2 hybrid candidates with the round-2 pseudo labels; β = 0.7 | 0.6395 | 0.6787 |
 | `rerank.py --pseudo --max_len 512` | The same cross-encoder with 512 input tokens instead of 384 (384 tokens cut 87% of review–item pairs); β = 0.6 | 0.6610 | 0.6968 |
-| `rerank.py --model microsoft/deberta-v3-base --grad_ckpt --infer_bs 64` | **Final**: the same 512-token recipe with a DeBERTa-v3-base cross-encoder instead of BERT; β = 0.9 (cross-encoder alone 0.6780) | **0.6800** | TBD |
+| `rerank.py --model microsoft/deberta-v3-base --grad_ckpt --infer_bs 64` | **Final**: the same 512-token recipe with a DeBERTa-v3-base cross-encoder instead of BERT; β = 0.9 (cross-encoder alone 0.6780) | **0.6800** | **0.7334** |
 
 Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi-encoder alone):
 
