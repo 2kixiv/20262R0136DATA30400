@@ -18,3 +18,6 @@ __pycache__/
 
 # personal report notes
 report_notes.md
+
+# Upload bundles for cloud GPUs (contain the provided data)
+aws_upload/
