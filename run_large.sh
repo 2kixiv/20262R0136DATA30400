@@ -6,23 +6,25 @@
 # test predictions are made only if its validation Recall@10 reaches GATE (base model: 0.6800).
 # lr 1e-5 instead of 2e-5 (larger models are less stable at the base learning rate); warmup and schedule unchanged.
 # Needs outputs/pseudo2.json (run.sh). Rebuilds stage 1 (bert_ft -> hybrid -> bert_ft_st3 -> hybrid_st3) if missing.
-# Usage: bash run_large.sh      (PYTHON=/path/to/python GATE=0.67 bash run_large.sh)
+# CANDS picks other stage-1 candidates, e.g. CANDS=outputs/hybrid_st3_len512_256_cands.npz from run_len.sh.
+# Usage: bash run_large.sh      (PYTHON=/path/to/python GATE=0.67 CANDS=... bash run_large.sh)
 set -euo pipefail
 cd "$(dirname "$0")"
 
 PYTHON=${PYTHON:-python}
 GATE=${GATE:-0.67}
+CANDS=${CANDS:-outputs/hybrid_st3_cands.npz}
 export TOKENIZERS_PARALLELISM=false PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 test -f outputs/pseudo2.json || { echo "run run.sh first (outputs/pseudo2.json)"; exit 1; }
 
-if [ ! -d outputs/bert_ft_st3 ]; then
+if [ ! -f "$CANDS" ]; then
   "$PYTHON" finetune.py --out outputs/bert_ft
   "$PYTHON" hybrid.py --model outputs/bert_ft --name hybrid
   "$PYTHON" finetune.py --epochs 4 --hard_negs 1 --cands outputs/hybrid_cands.npz --pseudo outputs/pseudo2.json --out outputs/bert_ft_st3
   "$PYTHON" hybrid.py --model outputs/bert_ft_st3 --name hybrid_st3
 fi
 
-LARGE="--cands outputs/hybrid_st3_cands.npz --max_len 512 --name rerank_st3_debL --infer_bs 32"
+LARGE="--cands $CANDS --max_len 512 --name rerank_st3_debL --infer_bs 32"
 # 1) train + validation only
 "$PYTHON" rerank.py --model microsoft/deberta-v3-large $LARGE --neg_depth 50 --pseudo outputs/pseudo2.json \
   --lr 1e-5 --out outputs/reranker_st3_debL --grad_ckpt --skip_test

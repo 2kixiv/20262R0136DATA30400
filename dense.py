@@ -3,8 +3,11 @@
 Item embedding  = encoder(title + store + features + description).
 Query embedding = mean of the five L2-normalized review embeddings.
 Used both zero-shot (--model google-bert/bert-base-uncased) and after fine-tuning (--model outputs/bert_ft).
+Input lengths default to 256 tokens per item and 128 per review; the environment variables DOC_LEN and
+REV_LEN change them (assignment P4c uses 512). Training and retrieval must use the same values.
 """
 import argparse
+import os
 
 import numpy as np
 import torch
@@ -16,7 +19,7 @@ from common import (OUT_DIR, TOP_K, amp, get_device, item_text, load_data, log_r
                     recall_at_k, review_texts, set_seed, write_submission)
 
 BASE_MODEL = "google-bert/bert-base-uncased"
-DOC_LEN, REV_LEN = 256, 128
+DOC_LEN, REV_LEN = int(os.environ.get("DOC_LEN", 256)), int(os.environ.get("REV_LEN", 128))
 N_REVIEWS = 5
 
 
