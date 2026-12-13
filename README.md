@@ -26,9 +26,12 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 | `rerank.py --pseudo` (round 2) | Cross-encoder retrained from bert-base on the round-2 hybrid candidates with the round-2 pseudo labels; β = 0.7 | 0.6395 | 0.6787 |
 | `rerank.py --pseudo --max_len 512` | The same cross-encoder with 512 input tokens instead of 384 (384 tokens cut 87% of review–item pairs); β = 0.6 | 0.6610 | 0.6968 |
 | `rerank.py --model microsoft/deberta-v3-base --grad_ckpt --infer_bs 64` | The same 512-token recipe with a DeBERTa-v3-base cross-encoder instead of BERT; β = 0.9 (cross-encoder alone 0.6780) | 0.6800 | 0.7334 |
-| `ensemble.py` | **Final**: weighted RRF of the DeBERTa and BERT-512 final top-10 rankings, score(d) = w/rank_DeBERTa(d) + (1−w)/rank_BERT(d); w = 0.5 chosen on validation | **0.6935** | **0.7356** |
+| `ensemble.py` | Weighted RRF of the DeBERTa and BERT-512 final top-10 rankings, score(d) = w/rank_DeBERTa(d) + (1−w)/rank_BERT(d); w = 0.5 chosen on validation | 0.6935 | 0.7356 |
 | `ensemble.py --demote 0.1` | Weighted RRF of six runs (DeBERTa 0.3, BERT-512 0.3; round-2, round-1 and no-self-training cross-encoders and the round-2 hybrid 0.1 each); the fused score of every training gold item is multiplied by 0.1 | 0.7370 | 0.6526 |
 | `ensemble.py --demote 0` | The same six-run fusion with training gold items removed | 0.7480 | 0.4572 |
+| `run_len.sh` (`DOC_LEN=512 REV_LEN=256`) | Stage 1 only: the bi-encoder reads 512 tokens per item and 256 per review instead of 256/128 (which cut 52% of items and 22% of reviews); candidate Recall@50 0.8080 → 0.8160 (same L4 GPU) | 0.5695 (hybrid) | – |
+| `run_full.sh` (pair) | The DeBERTa + BERT-512 pipeline retrained on all 20,000 training instances (validation included) with the longer bi-encoder inputs; α, β and w fixed to the values above | not held out | 0.7408 |
+| `run_full.sh` (`ensemble4_full_18k`) | **Final**: equal-weight RRF of the two full-data rerankers and the two 18k rerankers above | not held out | **0.7491** |
 
 Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi-encoder alone):
 
@@ -154,12 +157,13 @@ catalog.json  train_gold.json  test_queries.json  category_taxonomy.txt
 ## Reproduce
 
 ```bash
-bash run.sh
+bash run.sh        # 18k training split, validation held out
+bash run_full.sh   # all 20,000 training instances; writes the final 2021270653_final.csv
 ```
 
-`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/ensemble_deb_l512.csv`: round-2 self-trained bi-encoder → hybrid → round-2 self-trained DeBERTa-v3-base and BERT cross-encoders with 512 input tokens → weighted RRF of the two rankings) to `2021270653_final.csv`.
+`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/ensemble_deb_l512.csv`: round-2 self-trained bi-encoder → hybrid → round-2 self-trained DeBERTa-v3-base and BERT cross-encoders with 512 input tokens → weighted RRF of the two rankings) to `2021270653_final.csv`; `run_full.sh` then replaces it with the final submission.
 Per-method submissions go to `outputs/<name>.csv` and validation scores to `outputs/val_results.tsv`.
-`bash run_full.sh` (after `run.sh`) retrains the final pipeline on all 20,000 training instances (`FULL_TRAIN=1`, validation instances included) with the hyperparameters chosen on validation fixed (`hybrid.py --alpha`, `rerank.py --beta`), and writes `outputs/ensemble_deb_l512_full.csv`. Its validation scores are not held out.
+`bash run_full.sh` (after `run.sh`) retrains the pipeline on all 20,000 training instances (`FULL_TRAIN=1`, validation instances included) with 512/256-token bi-encoder inputs and the hyperparameters chosen on validation fixed (`hybrid.py --alpha`, `rerank.py --beta`), fuses its two rerankers with the two from `run.sh`, and copies the result (`outputs/ensemble4_full_18k.csv`) to `2021270653_final.csv`, the final submission. Its validation scores are not held out.
 Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 
 ### AWS SageMaker (NVIDIA L4)
