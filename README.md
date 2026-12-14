@@ -34,6 +34,7 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 | `run_full.sh` (`ensemble4_full_18k`) | Equal-weight RRF of the two full-data rerankers and the two 18k rerankers above | not held out | 0.7491 |
 | `run_large.sh` (`rerank_st3_debL`) | The DeBERTa-v3-base reranker recipe with a DeBERTa-v3-large backbone (lr 1e-5) on the 512/256-token stage-1 candidates, 18k split; β = 0.9 (cross-encoder alone 0.7210) | 0.7220 | – |
 | `ensemble.py` (large + 18k pair) | Weighted RRF of DeBERTa-large (w) and the 18k DeBERTa-base + BERT-512 pair ((1−w)/2 each); w = 0.8 best on validation (w = 0.5: 0.7240) | 0.7305 | – |
+| `category.py` | Assignment P5b category classification (inner-product vs label-GCN classifier over the leaf graph) of queries and items from bi-encoder embeddings; the category match p_q · p_d rescales the fused RRF scores of the 18k rerankers. Validation accuracy: query 0.629 (GCN 0.616), item 0.749 (GCN 0.727); with the gold query category (oracle) 0.7435 | 0.7305 (no gain over 0.7305) | – |
 | `run_large.sh` (`ensemble5_L08`) | DeBERTa-large 0.8 + the four base rerankers (18k and full) 0.05 each | not held out | 0.7704 |
 | `run_large.sh` (`ensemble5_L05`) | **Final**: DeBERTa-large 0.5 + the four base rerankers 0.125 each | not held out | **0.7726** |
 
