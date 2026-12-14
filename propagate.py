@@ -47,6 +47,8 @@ def main():
     parser.add_argument("--lam", type=float, default=1.0)
     parser.add_argument("--w", type=float, default=0.2, help="weight of the propagated list (base run has weight 1)")
     parser.add_argument("--base_test", default="ensemble5_L05")
+    parser.add_argument("--train_only", action="store_true",
+                        help="keep only training gold items in the propagated list (the items propagation changed)")
     args = parser.parse_args()
 
     catalog, trn, val, test = load_data()
@@ -58,6 +60,10 @@ def main():
         name = f"prop_lam{args.lam:g}"
         base = read_submission(OUT_DIR / f"{args.base_test}.csv", test)
         prop = read_submission(OUT_DIR / f"{name}.csv", test)
+        if args.train_only:
+            linked = {x["item_id"] for x in trn + val}
+            prop = [[d for d in row if d in linked] for row in prop]
+            name += "_trainonly"
         fused = fuse([base, prop], [1.0, args.w])
         changed = np.mean([a != b for a, b in zip(base, fused)])
         print(f"{name} w={args.w:g}: test queries whose top-10 changed {changed:.3f}")
