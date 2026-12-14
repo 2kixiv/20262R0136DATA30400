@@ -5,7 +5,7 @@ Metric: Recall@10.
 
 ## Methods
 
-Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cross-encoder reranking**, with the bi-encoder trained for 4 epochs with hard negatives, the cross-encoder trained on its candidates, and both stages retrained twice with confidence-weighted pseudo labels for test queries (two rounds of self-training), with the cross-encoder reading 512 tokens and its backbone swapped from BERT to DeBERTa-v3-base, fused with the BERT-512 ranking by weighted RRF (`ensemble_deb_l512`). The final file adds the same pair retrained on all 20,000 training instances with longer bi-encoder inputs (`run_full.sh`) and a DeBERTa-v3-large cross-encoder (`run_large.sh`), fused by weighted RRF (`ensemble5_L05`, Kaggle 0.7726).
+Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cross-encoder reranking**, with the bi-encoder trained for 4 epochs with hard negatives, the cross-encoder trained on its candidates, and both stages retrained twice with confidence-weighted pseudo labels for test queries (two rounds of self-training), with the cross-encoder reading 512 tokens and its backbone swapped from BERT to DeBERTa-v3-base, fused with the BERT-512 ranking by weighted RRF (`ensemble_deb_l512`). The final file adds the same pair retrained on all 20,000 training instances with longer bi-encoder inputs (`run_full.sh`) and a DeBERTa-v3-large cross-encoder (`run_large.sh`), fused by weighted RRF (`ensemble5_L05`, Kaggle 0.7726). Last, one step of feature propagation over the query–item graph of the training data (lecture 13, assignment P5) mixes each training item's embedding with the embeddings of the review queries linked to it; retrieval with these item embeddings gives one more ranked list, fused in by weighted RRF (`run_prop.sh`, Kaggle **0.7904**). About 39% of test answers are training items, which this list targets; validation answers never are, so validation shows only its cost.
 
 | Script | Method | Val Recall@10 | Kaggle Recall@10 |
 |---|---|---|---|
@@ -36,7 +36,10 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 | `ensemble.py` (large + 18k pair) | Weighted RRF of DeBERTa-large (w) and the 18k DeBERTa-base + BERT-512 pair ((1−w)/2 each); w = 0.8 best on validation (w = 0.5: 0.7240) | 0.7305 | – |
 | `category.py` | Assignment P5b category classification (inner-product vs label-GCN classifier over the leaf graph) of queries and items from bi-encoder embeddings; the category match p_q · p_d rescales the fused RRF scores of the 18k rerankers. Validation accuracy: query 0.629 (GCN 0.616), item 0.749 (GCN 0.727); with the gold query category (oracle) 0.7435 | 0.7305 (no gain over 0.7305) | – |
 | `run_large.sh` (`ensemble5_L08`) | DeBERTa-large 0.8 + the four base rerankers (18k and full) 0.05 each | not held out | 0.7704 |
-| `run_large.sh` (`ensemble5_L05`) | **Final**: DeBERTa-large 0.5 + the four base rerankers 0.125 each | not held out | **0.7726** |
+| `run_large.sh` (`ensemble5_L05`) | DeBERTa-large 0.5 + the four base rerankers 0.125 each | not held out | 0.7726 |
+| `propagate.py` (λ 1, w 0.2 / 0.5 / 1.0) | Query–item graph feature propagation: h'_d = normalize(h_d + λ · mean of the linked training-query embeddings); retrieval with the propagated items fused into `ensemble5_L05` (weight 1) with weight w. Validation (links from the 18k split only; validation answers are never linked items, so only the cost shows): 0.7305 → 0.7220 / 0.7010 / – | 0.7220 / 0.7010 / – | 0.7832 / 0.7892 / 0.7858 |
+| `propagate.py --train_only` (λ 1, w 0.5) | Same, keeping only linked (training) items in the propagated list | – | 0.7883 |
+| `run_prop.sh` (λ 2, w 0.5) | **Final**: `ensemble5_L05` + propagated list (λ 2, w 0.5). Neighbours: λ 2 w 0.4 0.7909, λ 2 w 0.6 0.7889, λ 3 w 0.5 0.7907, λ 5 w 0.5 0.7888 | 0.6950 (cost only) | **0.7904** |
 
 Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi-encoder alone):
 
@@ -164,13 +167,15 @@ catalog.json  train_gold.json  test_queries.json  category_taxonomy.txt
 ```bash
 bash run.sh        # 18k training split, validation held out
 bash run_full.sh   # all 20,000 training instances (validation included), 512/256-token bi-encoder inputs
-bash run_large.sh  # DeBERTa-v3-large reranker (18k split); writes the final 2021270653_final.csv
+bash run_large.sh  # DeBERTa-v3-large reranker (18k split)
+bash run_prop.sh   # query-item graph feature propagation; writes the final 2021270653_final.csv
 ```
 
 `run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/ensemble_deb_l512.csv`: round-2 self-trained bi-encoder → hybrid → round-2 self-trained DeBERTa-v3-base and BERT cross-encoders with 512 input tokens → weighted RRF of the two rankings) to `2021270653_final.csv`; `run_full.sh` and `run_large.sh` then replace it.
 Per-method submissions go to `outputs/<name>.csv` and validation scores to `outputs/val_results.tsv`.
 `bash run_full.sh` (after `run.sh`) retrains the pipeline on all 20,000 training instances (`FULL_TRAIN=1`, validation instances included) with 512/256-token bi-encoder inputs and the hyperparameters chosen on validation fixed (`hybrid.py --alpha`, `rerank.py --beta`), fuses its two rerankers with the two from `run.sh`, and copies the result (`outputs/ensemble4_full_18k.csv`) to `2021270653_final.csv`. Its validation scores are not held out.
-`bash run_large.sh` (after both) builds the 512/256-token stage-1 candidates of the 18k split (`run_len.sh`) if missing, trains the DeBERTa-v3-large reranker on them, predicts test only if validation Recall@10 reaches 0.67, fuses it (weight 0.5) with the four base rerankers (0.125 each), and copies the result (`outputs/ensemble5_L05.csv`) to `2021270653_final.csv`, the final submission. It took about 9.7 hours on an RTX 4090 (24 GB).
+`bash run_large.sh` (after both) builds the 512/256-token stage-1 candidates of the 18k split (`run_len.sh`) if missing, trains the DeBERTa-v3-large reranker on them, predicts test only if validation Recall@10 reaches 0.67, fuses it (weight 0.5) with the four base rerankers (0.125 each), and copies the result (`outputs/ensemble5_L05.csv`) to `2021270653_final.csv`. It took about 9.7 hours on an RTX 4090 (24 GB).
+`bash run_prop.sh` (last) embeds items and queries with the 512/256 bi-encoder (`category.py --embed_only`, cached in `outputs/category_emb.pt`), propagates the embeddings of all 20,000 training queries to their items, fuses the resulting list into `ensemble5_L05` (λ 2, w 0.5), and copies it to `2021270653_final.csv`, the final submission. It needs no training and takes a few minutes.
 Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 
 ### AWS SageMaker (NVIDIA L4)
@@ -197,5 +202,7 @@ Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 - `rerank.py`: cross-encoder reranker trained on the hybrid candidates (optional pseudo-labelled test queries)
 - `ensemble.py`: weighted RRF of finished runs, optionally demoting training gold items (reads `outputs/<name>_val.npz` or `<name>_cands.npz`, and `outputs/<name>.csv`)
 - `pseudo.py`: confidence-filtered, weighted pseudo labels for test queries (self-training)
+- `category.py`: assignment P5b category classifiers (inner product / label GCN) for reranking (not adopted); `--embed_only` writes the bi-encoder embeddings used by `propagate.py`
+- `propagate.py`: feature propagation over the query–item graph (training queries → their items), retrieval with the propagated item embeddings, RRF into a finished run
 - `case_study.py`: validation error analysis for the report (reads `outputs/<name>_val.npz` from `rerank.py`; writes `outputs/case_study.md`)
 - `run.sh`: full pipeline

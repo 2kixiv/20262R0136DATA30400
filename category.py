@@ -142,6 +142,8 @@ def main():
     parser.add_argument("--base", nargs="+", default=["rerank_st3_debL", "rerank_st3_deb", "rerank_st3_l512"])
     parser.add_argument("--base_weights", nargs="+", type=float, default=[0.8, 0.1, 0.1])
     parser.add_argument("--name", default="category")
+    parser.add_argument("--embed_only", action="store_true",
+                        help="only write the embedding cache outputs/<name>_emb.pt (used by propagate.py)")
     args = parser.parse_args()
 
     set_seed()
@@ -165,6 +167,8 @@ def main():
              **{s: encode_queries(enc, tok, xs, device) for s, xs in [("trn", trn), ("val", val), ("test", test)]}}
         torch.save(E, cache)
         del enc
+    if args.embed_only:
+        return
     A_hat = build_leaf_adj(labels)
     y_trn = torch.tensor([lab2id[x["category_path"]] for x in trn])
     y_val = torch.tensor([lab2id[x["category_path"]] for x in val])
