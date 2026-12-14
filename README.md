@@ -5,7 +5,7 @@ Metric: Recall@10.
 
 ## Methods
 
-Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cross-encoder reranking**, with the bi-encoder trained for 4 epochs with hard negatives, the cross-encoder trained on its candidates, and both stages retrained twice with confidence-weighted pseudo labels for test queries (two rounds of self-training), with the cross-encoder reading 512 tokens and its backbone swapped from BERT to DeBERTa-v3-base, fused with the BERT-512 ranking by weighted RRF (`ensemble_deb_l512`).
+Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cross-encoder reranking**, with the bi-encoder trained for 4 epochs with hard negatives, the cross-encoder trained on its candidates, and both stages retrained twice with confidence-weighted pseudo labels for test queries (two rounds of self-training), with the cross-encoder reading 512 tokens and its backbone swapped from BERT to DeBERTa-v3-base, fused with the BERT-512 ranking by weighted RRF (`ensemble_deb_l512`). The final file adds the same pair retrained on all 20,000 training instances with longer bi-encoder inputs (`run_full.sh`) and a DeBERTa-v3-large cross-encoder (`run_large.sh`), fused by weighted RRF (`ensemble5_L05`, Kaggle 0.7726).
 
 | Script | Method | Val Recall@10 | Kaggle Recall@10 |
 |---|---|---|---|
@@ -31,7 +31,11 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 | `ensemble.py --demote 0` | The same six-run fusion with training gold items removed | 0.7480 | 0.4572 |
 | `run_len.sh` (`DOC_LEN=512 REV_LEN=256`) | Stage 1 only: the bi-encoder reads 512 tokens per item and 256 per review instead of 256/128 (which cut 52% of items and 22% of reviews); candidate Recall@50 0.8080 → 0.8160 (same L4 GPU) | 0.5695 (hybrid) | – |
 | `run_full.sh` (pair) | The DeBERTa + BERT-512 pipeline retrained on all 20,000 training instances (validation included) with the longer bi-encoder inputs; α, β and w fixed to the values above | not held out | 0.7408 |
-| `run_full.sh` (`ensemble4_full_18k`) | **Final**: equal-weight RRF of the two full-data rerankers and the two 18k rerankers above | not held out | **0.7491** |
+| `run_full.sh` (`ensemble4_full_18k`) | Equal-weight RRF of the two full-data rerankers and the two 18k rerankers above | not held out | 0.7491 |
+| `run_large.sh` (`rerank_st3_debL`) | The DeBERTa-v3-base reranker recipe with a DeBERTa-v3-large backbone (lr 1e-5) on the 512/256-token stage-1 candidates, 18k split; β = 0.9 (cross-encoder alone 0.7210) | 0.7220 | – |
+| `ensemble.py` (large + 18k pair) | Weighted RRF of DeBERTa-large (w) and the 18k DeBERTa-base + BERT-512 pair ((1−w)/2 each); w = 0.8 best on validation (w = 0.5: 0.7240) | 0.7305 | – |
+| `run_large.sh` (`ensemble5_L08`) | DeBERTa-large 0.8 + the four base rerankers (18k and full) 0.05 each | not held out | 0.7704 |
+| `run_large.sh` (`ensemble5_L05`) | **Final**: DeBERTa-large 0.5 + the four base rerankers 0.125 each | not held out | **0.7726** |
 
 Hybrid α sweep on validation (α = 1 is BM25 alone, α = 0 is the fine-tuned bi-encoder alone):
 
@@ -142,7 +146,7 @@ Validation = 2,000 train instances held out with seed 42 (`common.load_data`); f
 
 Pretrained model: [`google-bert/bert-base-uncased`](https://huggingface.co/google-bert/bert-base-uncased).
 Its model card lists BookCorpus and English Wikipedia as the only pretraining data, so it was not trained on Amazon product data.
-Final reranker backbone: [`microsoft/deberta-v3-base`](https://huggingface.co/microsoft/deberta-v3-base), pretrained with the same 160 GB corpus as RoBERTa (Wikipedia, BookCorpus, CC-News, Stories, OpenWebText; DeBERTaV3 paper, Section 4.1 and Appendix A.2). It was not fine-tuned on Amazon data, but the web-crawled parts of that corpus may contain some product pages.
+Final reranker backbones: [`microsoft/deberta-v3-base`](https://huggingface.co/microsoft/deberta-v3-base) and [`microsoft/deberta-v3-large`](https://huggingface.co/microsoft/deberta-v3-large), both pretrained with the same 160 GB corpus as RoBERTa (Wikipedia, BookCorpus, CC-News, Stories, OpenWebText; DeBERTaV3 paper, Section 4.1 and Appendix A.2). It was not fine-tuned on Amazon data, but the web-crawled parts of that corpus may contain some product pages.
 
 No external LLM API is called.
 
@@ -158,12 +162,14 @@ catalog.json  train_gold.json  test_queries.json  category_taxonomy.txt
 
 ```bash
 bash run.sh        # 18k training split, validation held out
-bash run_full.sh   # all 20,000 training instances; writes the final 2021270653_final.csv
+bash run_full.sh   # all 20,000 training instances (validation included), 512/256-token bi-encoder inputs
+bash run_large.sh  # DeBERTa-v3-large reranker (18k split); writes the final 2021270653_final.csv
 ```
 
-`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/ensemble_deb_l512.csv`: round-2 self-trained bi-encoder → hybrid → round-2 self-trained DeBERTa-v3-base and BERT cross-encoders with 512 input tokens → weighted RRF of the two rankings) to `2021270653_final.csv`; `run_full.sh` then replaces it with the final submission.
+`run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/ensemble_deb_l512.csv`: round-2 self-trained bi-encoder → hybrid → round-2 self-trained DeBERTa-v3-base and BERT cross-encoders with 512 input tokens → weighted RRF of the two rankings) to `2021270653_final.csv`; `run_full.sh` and `run_large.sh` then replace it.
 Per-method submissions go to `outputs/<name>.csv` and validation scores to `outputs/val_results.tsv`.
-`bash run_full.sh` (after `run.sh`) retrains the pipeline on all 20,000 training instances (`FULL_TRAIN=1`, validation instances included) with 512/256-token bi-encoder inputs and the hyperparameters chosen on validation fixed (`hybrid.py --alpha`, `rerank.py --beta`), fuses its two rerankers with the two from `run.sh`, and copies the result (`outputs/ensemble4_full_18k.csv`) to `2021270653_final.csv`, the final submission. Its validation scores are not held out.
+`bash run_full.sh` (after `run.sh`) retrains the pipeline on all 20,000 training instances (`FULL_TRAIN=1`, validation instances included) with 512/256-token bi-encoder inputs and the hyperparameters chosen on validation fixed (`hybrid.py --alpha`, `rerank.py --beta`), fuses its two rerankers with the two from `run.sh`, and copies the result (`outputs/ensemble4_full_18k.csv`) to `2021270653_final.csv`. Its validation scores are not held out.
+`bash run_large.sh` (after both) builds the 512/256-token stage-1 candidates of the 18k split (`run_len.sh`) if missing, trains the DeBERTa-v3-large reranker on them, predicts test only if validation Recall@10 reaches 0.67, fuses it (weight 0.5) with the four base rerankers (0.125 each), and copies the result (`outputs/ensemble5_L05.csv`) to `2021270653_final.csv`, the final submission. It took about 9.7 hours on an RTX 4090 (24 GB).
 Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 
 ### AWS SageMaker (NVIDIA L4)

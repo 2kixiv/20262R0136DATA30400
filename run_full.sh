@@ -6,7 +6,7 @@
 # validation in run.sh (alpha, beta, ensemble weights), because validation is no longer held out.
 # The bi-encoder reads 512 tokens per item and 256 per review (run_len.sh: candidate Recall@50 0.8080 -> 0.8160);
 # gradient checkpointing (same gradients) keeps these longer batches in GPU memory.
-# Final submission: weighted RRF of these two full-data rerankers and the two 18k rerankers from run.sh
+# Submission before run_large.sh: weighted RRF of these two full-data rerankers and the two 18k rerankers from run.sh
 # (Kaggle: 18k pair 0.73562, full pair 0.74075, all four 0.74911).
 # Usage: bash run_full.sh            (PYTHON=/path/to/python; DOC_LEN/REV_LEN override the lengths)
 set -euo pipefail
@@ -32,4 +32,5 @@ test -f outputs/pseudo2.json || { echo "run run.sh first (outputs/pseudo2.json)"
   --weights 0.25 0.25 0.25 0.25 --name ensemble4_full_18k
 
 cp outputs/ensemble4_full_18k.csv 2021270653_final.csv
-echo "Final submission: 2021270653_final.csv (from outputs/ensemble4_full_18k.csv; validation scores above are not held out)"
+echo "Submission: 2021270653_final.csv (from outputs/ensemble4_full_18k.csv; validation scores above are not held out)"
+echo "run_large.sh then adds DeBERTa-v3-large and writes the final submission"
