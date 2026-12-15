@@ -46,7 +46,7 @@ catalog.json  train_gold.json  test_queries.json  category_taxonomy.txt
 bash run_all.sh
 ```
 
-**Exact submitted file** from the saved rankings, without training. A retrained model can differ slightly on another GPU, so use this to check the Kaggle score. It runs on a CPU in under a minute. Download `intermediate.zip` first (**download link: TODO, Google Drive**):
+**Exact submitted file** from the saved rankings, without training. A retrained model can differ slightly on another GPU, so use this to check the Kaggle score. It runs on a CPU in under a minute. Download [`intermediate.zip`](https://github.com/2kixiv/20262R0136DATA30400/releases/download/v1.0/intermediate.zip) first:
 
 ```bash
 pip install -r requirements.txt
