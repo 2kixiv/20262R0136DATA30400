@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PYTHON=${PYTHON:-python}
+PYTHON=${PYTHON:-$(command -v python || command -v python3)}
 FINAL=${FINAL:-ensemble_deb_l512}     # which outputs/<name>.csv becomes the Kaggle file
 export TOKENIZERS_PARALLELISM=false
 # On SageMaker only /home/ec2-user/SageMaker survives a stop, so keep the HF cache there.

@@ -51,6 +51,7 @@ catalog.json  train_gold.json  test_queries.json  category_taxonomy.txt
 ```
 
 ```bash
+python3.12 -m venv .venv && source .venv/bin/activate    # or any Python 3.10-3.12 environment
 bash run_all.sh
 ```
 

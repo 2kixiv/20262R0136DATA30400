@@ -13,6 +13,7 @@ outputs/
 hf/
 *_final.csv
 __pycache__/
+.venv/
 .ipynb_checkpoints/
 .DS_Store
 

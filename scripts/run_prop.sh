@@ -12,7 +12,7 @@
 # On ensemble6 (0.78124): lam 2, w 0.5 gives 0.79363 (final).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-PYTHON=${PYTHON:-python}
+PYTHON=${PYTHON:-$(command -v python || command -v python3)}
 export DOC_LEN=${DOC_LEN:-512} REV_LEN=${REV_LEN:-256}
 
 [ -f outputs/category_emb.pt ] || "$PYTHON" src/category.py --embed_only --model outputs/bert_ft_st3_len512_256

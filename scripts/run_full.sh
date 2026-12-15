@@ -12,7 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PYTHON=${PYTHON:-python}
+PYTHON=${PYTHON:-$(command -v python || command -v python3)}
 export DOC_LEN=${DOC_LEN:-512} REV_LEN=${REV_LEN:-256}
 export TOKENIZERS_PARALLELISM=false FULL_TRAIN=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 if [ -d /home/ec2-user/SageMaker ]; then export HF_HOME=/home/ec2-user/SageMaker/hf; fi
