@@ -33,7 +33,8 @@ from transformers import AutoModel, AutoTokenizer
 
 from common import OUT_DIR, TOP_K, get_device, item_text, load_categories, load_data, recall_at_k, set_seed, write_submission
 from dense import DOC_LEN, encode, encode_queries
-from ensemble import fuse, read_val
+from ensemble import read_val
+from fuse import fuse
 
 
 def build_leaf_adj(labels, decay=0.01, max_edges=10):

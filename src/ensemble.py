@@ -18,6 +18,7 @@ import csv
 import numpy as np
 
 from common import OUT_DIR, load_data, load_json, log_result, recall_at_k, write_submission
+from fuse import fuse
 from hybrid import ALPHAS
 
 
@@ -33,21 +34,6 @@ def read_val(name):
     if path.exists():
         return np.load(path)["final"]
     return np.load(OUT_DIR / f"{name}_cands.npz")["val"][:, :10]
-
-
-def fuse(runs, weights, demoted=frozenset(), lam=1.0, k=10):
-    """Weighted RRF of several ranked lists per query; ties keep first-seen order (deterministic)."""
-    fused = []
-    for lists in zip(*runs):
-        scores = {}
-        for w, ranking in zip(weights, lists):
-            for rank, d in enumerate(ranking, start=1):
-                scores[d] = scores.get(d, 0.0) + w / rank
-        for d in scores:
-            if d in demoted:
-                scores[d] *= lam
-        fused.append(sorted(scores, key=lambda d: -scores[d])[:k])
-    return fused
 
 
 def main():

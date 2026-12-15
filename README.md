@@ -34,27 +34,27 @@ Validation is 2,000 training queries held out with seed 42. Models trained on al
 
 ## Reproduce
 
-Use Python 3.10, 3.11 or 3.12. The pinned `transformers==4.41.0` does not install on newer versions.
+**1. The submitted file (Kaggle 0.7936), identical on every machine.**
 
-Put the provided files in the repository root, or set `DATA_DIR=/path/to/data`:
+```bash
+git clone https://github.com/2kixiv/20262R0136DATA30400.git
+cd 20262R0136DATA30400
+bash run_fuse.sh
+```
+
+This writes `2021270653_final.csv` in a few seconds and checks its SHA-256 against the file submitted to Kaggle. It needs only Python 3: no packages, GPU, data files or downloads. It fuses the test rankings stored in `rankings/`, which the training pipeline below produced, so it does not retrain the models.
+
+**2. The full pipeline, from the provided data.** Put the provided files in the repository root, or set `DATA_DIR=/path/to/data`:
 
 ```
 catalog.json  train_gold.json  test_queries.json  category_taxonomy.txt
 ```
 
-**Full pipeline**, from the provided data to `2021270653_final.csv`. It needs a 24 GB GPU and takes more than a day:
-
 ```bash
 bash run_all.sh
 ```
 
-**Exact submitted file** from the saved rankings, without training. A retrained model can differ slightly on another GPU, so use this to check the Kaggle score. It runs on a CPU in under a minute. Download [`intermediate.zip`](https://github.com/2kixiv/20262R0136DATA30400/releases/download/v1.0/intermediate.zip) first:
-
-```bash
-pip install -r requirements.txt
-unzip intermediate.zip    # in the repository root; fills outputs/
-bash run_fuse.sh
-```
+It installs `requirements.txt`, trains every model and writes a new `2021270653_final.csv`. It needs Python 3.10, 3.11 or 3.12 (the pinned `transformers==4.41.0` does not install on newer versions) and a 24 GB GPU, and takes more than a day. All seeds are fixed to 42, but GPU floating-point arithmetic differs between devices and library versions, so retrained models can give a slightly different score: rerunning the same code on another GPU moved validation Recall@10 by up to about 0.7 points. Use step 1 for the exact file.
 
 Set `PYTHON=/path/to/python` to choose an interpreter. Each run writes its test ranking to `outputs/<name>.csv` and its validation score to `outputs/val_results.tsv`. Seeds are fixed to 42.
 
@@ -69,7 +69,8 @@ import sys
 
 ```
 run_all.sh               full pipeline (calls scripts/ in order)
-run_fuse.sh              final fusion from the saved rankings
+run_fuse.sh              rebuilds the submitted file from rankings/ and checks it
+rankings/                test rankings of the six cross-encoders and of feature propagation
 scripts/
   run.sh                 18,000-query split: retrieval, self-training, BERT and DeBERTa-v3-base
   run_full.sh            the same two cross-encoders on all 20,000 queries
@@ -85,7 +86,8 @@ src/
   hybrid.py              weighted RRF of BM25 and the bi-encoder
   pseudo.py              pseudo labels for self-training
   rerank.py              cross-encoder training and reranking
-  ensemble.py            weighted RRF of finished runs
+  fuse.py                weighted RRF; final fusion of rankings/
+  ensemble.py            weighted RRF of finished runs, with validation scores
   category.py            bi-encoder embeddings for propagation; category classifiers (not used)
   propagate.py           feature propagation on the query-item graph
 experiments/             not part of the final pipeline

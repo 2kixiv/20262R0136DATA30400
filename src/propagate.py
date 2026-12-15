@@ -21,7 +21,8 @@ import torch
 import torch.nn.functional as F
 
 from common import OUT_DIR, TOP_K, load_data, recall_at_k, write_submission
-from ensemble import fuse, read_submission, read_val
+from ensemble import read_submission, read_val
+from fuse import fuse
 
 
 def propagate(item, q_emb, q_items, lam):
