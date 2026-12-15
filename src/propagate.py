@@ -10,7 +10,7 @@ Retrieval with the propagated items gives a ranked list that is added to an exis
 
 Validation: links come from the 18,000 training-split queries only. Validation golds are never training items,
 so validation can only show the harm of the added list (displaced answers), not its gain on test queries whose
-answer is a training item (about 39%; see report). Test: links come from all 20,000 training queries.
+answer is a training item. Test: links come from all 20,000 training queries.
 Usage: python src/propagate.py                       (on the machine with outputs/category_emb.pt: writes prop runs)
        python src/propagate.py --fuse_only --lam 1 --w 0.2   (fuses outputs/prop_lam1.csv into --base_test)
 """

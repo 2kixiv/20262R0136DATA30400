@@ -34,6 +34,8 @@ Validation is 2,000 training queries held out with seed 42. Models trained on al
 
 ## Reproduce
 
+Use Python 3.10, 3.11 or 3.12. The pinned `transformers==4.41.0` does not install on newer versions.
+
 Put the provided files in the repository root, or set `DATA_DIR=/path/to/data`:
 
 ```
