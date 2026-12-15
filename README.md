@@ -144,8 +144,8 @@ Training gold items (`ensemble.py --demote`). All 20,000 training queries have d
 | DeBERTa + BERT-512 (0.5 / 0.5) | 0.6935 | – | 0.7250 | 0.7260 |
 | six runs (0.3, 0.3, 0.1 × 4) | 0.6855 | 0.7190 | 0.7370 | 0.7480 |
 
-On Kaggle the opposite happened: removal scored 0.4572 and demotion 0.6526, against 0.7356 for the final submission. So many test queries do have a training gold item as their answer, as the TA warned (removal alone lost at least 28% of test queries). Our validation split cannot show this: validation queries are held-out training queries, and no two training queries share a gold item, so a validation gold is never a training gold. The final submission therefore keeps all items (`ensemble_deb_l512`).
-From the two Kaggle scores and the validation scores of the same fusion (non-training answers: 0.6855 kept, 0.7480 removed), about 39% of test answers are training gold items (0.4572 ≈ 0.61 × 0.748), and the final submission finds about 80% of those against 69% of new products. This also explains why every Kaggle score is higher than its validation score: both models were trained on the reviews of those products.
+On Kaggle the opposite happened: removal scored 0.4572 and demotion 0.6526, against 0.7356 for the final submission. So many test queries do have a training gold item as their answer, as the TA warned. Our validation split cannot show this: validation queries are held-out training queries, and no two training queries share a gold item, so a validation gold is never a training gold. The final submission therefore keeps all items (`ensemble_deb_l512`).
+Training gold items can be correct answers to test queries, as the TA stated, so they stay in the candidate set.
 
 Review-to-review matching (`review_match.py`, not in the final pipeline): BM25 between the query reviews and the reviews of each training instance. Validation cannot test it, so a proxy splits each validation instance into a 2-review document added to the index and a 3-review query: Recall@10 is only 0.1685 (Recall@1 0.051), it finds the gold in 6.4% of the queries the final fusion misses, and fusing it lowers the proxy score at every weight (0.6935 → 0.6865 at weight 0.1). Reviews of the same product share few words. Appending training reviews to the catalog documents of BM25 helps products that have reviews (proxy 0.336 → 0.369) but buries those that do not (0.1495), so neither is used.
 Validation = 2,000 train instances held out with seed 42 (`common.load_data`); fine-tuning uses the other 18,000.
@@ -167,11 +167,25 @@ catalog.json  train_gold.json  test_queries.json  category_taxonomy.txt
 ## Reproduce
 
 ```bash
+bash run_all.sh    # the entire pipeline, from the provided data to the final 2021270653_final.csv
+```
+
+`run_all.sh` runs these five scripts in order (each needs the outputs of the ones before it):
+
+```bash
 bash run.sh        # 18k training split, validation held out
 bash run_full.sh   # all 20,000 training instances (validation included), 512/256-token bi-encoder inputs
 bash run_large.sh  # DeBERTa-v3-large reranker (18k split)
 bash run_large_full.sh  # DeBERTa-v3-large reranker (all 20,000 instances) and the 6-run ensemble
 bash run_prop.sh   # query-item graph feature propagation; writes the final 2021270653_final.csv
+```
+
+Training everything takes more than a day on one GPU, and a retrained model can differ slightly on another GPU. To rebuild exactly the submitted file without training, download the saved rankings, `intermediate.zip` (**download link: TODO, Google Drive**), and run:
+
+```bash
+pip install -r requirements.txt
+unzip intermediate.zip   # in the repository root; fills outputs/ with the six reranker rankings and the propagated list
+bash run_fuse.sh         # weighted RRF only (CPU, under a minute); writes the same 2021270653_final.csv
 ```
 
 `run.sh` installs `requirements.txt`, runs every step, and copies the final predictions (`outputs/ensemble_deb_l512.csv`: round-2 self-trained bi-encoder → hybrid → round-2 self-trained DeBERTa-v3-base and BERT cross-encoders with 512 input tokens → weighted RRF of the two rankings) to `2021270653_final.csv`; `run_full.sh`, `run_large.sh` and `run_prop.sh` then replace it.
@@ -190,7 +204,7 @@ Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 
    ```python
    import sys
-   !PYTHON={sys.executable} bash run.sh
+   !PYTHON={sys.executable} bash run_all.sh
    ```
 
    Run it from a notebook cell, not a terminal. The instance auto-stops after 60 minutes without a running cell.
@@ -209,4 +223,6 @@ Random seeds are fixed to 42 for Python, NumPy, and PyTorch.
 - `category.py`: assignment P5b category classifiers (inner product / label GCN) for reranking (not adopted); `--embed_only` writes the bi-encoder embeddings used by `propagate.py`
 - `propagate.py`: feature propagation over the query–item graph (training queries → their items), retrieval with the propagated item embeddings, RRF into a finished run
 - `case_study.py`: validation error analysis for the report (reads `outputs/<name>_val.npz` from `rerank.py`; writes `outputs/case_study.md`)
-- `run.sh`: full pipeline
+- `run_all.sh`: entire pipeline (calls the five `run*.sh` scripts listed under Reproduce)
+- `run_fuse.sh`: final fusion from the saved rankings in `intermediate.zip`
+- `run.sh`: 18k-split pipeline
