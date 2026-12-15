@@ -9,9 +9,9 @@ Final submission: **BM25 + fine-tuned bi-encoder (hybrid, weighted RRF) → cros
 
 | Script | Method | Val Recall@10 | Kaggle Recall@10 |
 |---|---|---|---|
-| `bm25.py` | BM25 (k1=1.5, b=0.75). Document = title + store + features + description; query = five reviews concatenated | 0.3795 | TBD |
-| `dense.py` (zero-shot) | BERT bi-encoder, mean pooling, cosine. Query = mean of the five review embeddings | 0.0310 | TBD |
-| `finetune.py` + `dense.py` | Same bi-encoder fine-tuned with learning-to-rank: list-wise contrastive (InfoNCE) loss, in-batch negatives, tau=0.05 (2 epochs, batch 32, lr 2e-5) | 0.4525 | TBD |
+| `bm25.py` | BM25 (k1=1.5, b=0.75). Document = title + store + features + description; query = five reviews concatenated | 0.3795 | 0.4002 |
+| `dense.py` (zero-shot) | BERT bi-encoder, mean pooling, cosine. Query = mean of the five review embeddings | 0.0310 | 0.0214 |
+| `finetune.py` + `dense.py` | Same bi-encoder fine-tuned with learning-to-rank: list-wise contrastive (InfoNCE) loss, in-batch negatives, tau=0.05 (2 epochs, batch 32, lr 2e-5) | 0.4525 | 0.4596 |
 | `hybrid.py` | Hybrid retriever: weighted reciprocal rank fusion of BM25 and the fine-tuned bi-encoder, score(d) = α/rank_BM25(d) + (1−α)/rank_dense(d) over each retriever's top 100; α = 0.4 chosen on validation | 0.5040 | TBD |
 | `rerank.py` | Cross-encoder reranking (multi-stage): `[CLS] reviews [SEP] item [SEP]` BERT scores the hybrid top 50; trained with the list-wise contrastive loss on groups of the gold item + 7 negatives sampled from the hybrid candidates of each training query (1 epoch, 384 tokens); final ranking = weighted RRF of the cross-encoder and hybrid rankings, β = 0.6 chosen on validation | 0.5915 | TBD |
 | `finetune.py --epochs 4 --hard_negs 1` + `dense.py` | Stronger bi-encoder: 4 epochs, and each query also gets 1 hard negative sampled from its top-30 hybrid candidates (gold excluded), in the same softmax as the in-batch negatives | 0.5185 | TBD |
