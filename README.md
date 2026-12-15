@@ -56,6 +56,8 @@ Cross-encoder reranking depth (the same trained reranker; hybrid Recall@depth is
 | 30 | 0.6900 | 0.5640 | 0.5805 (β=0.7) |
 | 50 | 0.7725 | 0.5670 | **0.5915** (β=0.6) |
 
+DeBERTa-v3-large (18k split, 512/256-token stage-1 candidates, same model and run, fused with the hybrid ranking at β = 0.8): depth 50 gives 0.7220 and depth 100 gives 0.7410. The hybrid Recall@depth is 0.8160 and 0.8895. Depth 100 recovers 46% of the correct items at ranks 51-100 and loses a few at ranks 1-50 (hit rate 0.885 to 0.866). It is measured on validation only; the final submission uses depth 50.
+
 β sweep on validation at depth 50 (β = 1 is the cross-encoder alone, β = 0 is the hybrid ranking):
 
 | β | 0.0 | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 |
