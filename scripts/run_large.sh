@@ -12,23 +12,23 @@
 # have seen validation): w = 0.0 0.6935, 0.5 0.7240, 0.8 0.7305 (best), 1.0 0.7220. Kaggle: w 0.8 0.77036,
 # w 0.5 0.77258 (previous final 0.74911), so w = 0.5 with 0.125 for each base reranker.
 # Needs outputs/pseudo2.json (run.sh).
-# Usage: bash run.sh && bash run_full.sh && bash run_large.sh      (PYTHON=/path/to/python GATE=0.67 CANDS=...)
+# Usage: bash scripts/run.sh && bash scripts/run_full.sh && bash scripts/run_large.sh      (PYTHON=/path/to/python GATE=0.67 CANDS=...)
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 PYTHON=${PYTHON:-python}
 GATE=${GATE:-0.67}
 CANDS=${CANDS:-outputs/hybrid_st3_len512_256_cands.npz}
-export TOKENIZERS_PARALLELISM=false PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+export PYTHONPATH=src TOKENIZERS_PARALLELISM=false PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 test -f outputs/pseudo2.json || { echo "run run.sh first (outputs/pseudo2.json)"; exit 1; }
 
 if [ ! -f "$CANDS" ]; then
-  PYTHON="$PYTHON" bash run_len.sh
+  PYTHON="$PYTHON" bash scripts/run_len.sh
 fi
 
 LARGE="--cands $CANDS --max_len 512 --name rerank_st3_debL --infer_bs 32"
 # 1) train + validation only
-"$PYTHON" rerank.py --model microsoft/deberta-v3-large $LARGE --neg_depth 50 --pseudo outputs/pseudo2.json \
+"$PYTHON" src/rerank.py --model microsoft/deberta-v3-large $LARGE --neg_depth 50 --pseudo outputs/pseudo2.json \
   --lr 1e-5 --out outputs/reranker_st3_debL --grad_ckpt --skip_test
 VAL=$("$PYTHON" -c "
 import numpy as np
@@ -40,11 +40,11 @@ print(f\"{recall_at_k(ids[final].tolist(), [x['item_id'] for x in val]):.4f}\")"
 echo "DeBERTa-v3-large validation Recall@10 = $VAL (gate $GATE)"
 # 2) test predictions with the saved model, only if validation passes the gate
 if "$PYTHON" -c "import sys; sys.exit(0 if $VAL >= $GATE else 1)"; then
-  "$PYTHON" rerank.py --skip_train --model outputs/reranker_st3_debL $LARGE
+  "$PYTHON" src/rerank.py --skip_train --model outputs/reranker_st3_debL $LARGE
   echo "Test predictions: outputs/rerank_st3_debL.csv"
   if [ -f outputs/rerank_st3_deb_full.csv ] && [ -f outputs/rerank_st3_l512_full.csv ]; then
     # validation score printed here is not held out (the full models have seen validation)
-    "$PYTHON" ensemble.py --runs rerank_st3_debL rerank_st3_deb_full rerank_st3_l512_full rerank_st3_deb rerank_st3_l512 \
+    "$PYTHON" src/ensemble.py --runs rerank_st3_debL rerank_st3_deb_full rerank_st3_l512_full rerank_st3_deb rerank_st3_l512 \
       --weights 0.5 0.125 0.125 0.125 0.125 --name ensemble5_L05
     cp outputs/ensemble5_L05.csv 2021270653_final.csv
     echo "Final submission: 2021270653_final.csv (from outputs/ensemble5_L05.csv)"

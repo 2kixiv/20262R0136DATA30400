@@ -16,7 +16,7 @@ It is used in two ways, both tuned on validation against the held-out 18k rerank
   * scale: the fused RRF score of each base candidate multiplied by s^gamma.
 An oracle with the gold query category bounds what a perfect query classifier could add.
 Writes outputs/<name>_val.npz, outputs/<name>.csv and outputs/<name>_probs.npz (float16 p_q for test, p_d).
-Usage: DOC_LEN=512 REV_LEN=256 python category.py --model outputs/bert_ft_st3_len512_256 \
+Usage: DOC_LEN=512 REV_LEN=256 python src/category.py --model outputs/bert_ft_st3_len512_256 \
          --cands outputs/hybrid_st3_len512_256_cands.npz
 """
 import argparse

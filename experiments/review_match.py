@@ -15,8 +15,12 @@ joins the index and a 3-review query (proxy Recall@k below; fewer reviews than t
 The ranking for the real validation queries is still saved for ensemble.py (it cannot contain the
 answer, so fusing it can only lower the validation score).
 """
+import sys
+from pathlib import Path
+
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from bm25 import BM25
 from common import OUT_DIR, load_data, log_result, recall_at_k, review_texts, set_seed, write_submission
 

@@ -6,10 +6,13 @@ and example queries (reranker fixes, reranker breaks, first-stage misses). Runs 
 """
 import argparse
 import re
+import sys
 from collections import Counter
+from pathlib import Path
 
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from bm25 import BM25
 from common import OUT_DIR, TOP_K, item_text, load_data, review_texts
 

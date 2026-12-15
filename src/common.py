@@ -15,7 +15,7 @@ STUDENT_ID = "2021270653"
 TOP_K = 10
 N_VAL = 2000  # train instances held out for local Recall@10
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent  # repository root
 DATA_DIR = Path(os.environ.get("DATA_DIR", ROOT))
 OUT_DIR = Path(os.environ.get("OUT_DIR", ROOT / "outputs"))
 

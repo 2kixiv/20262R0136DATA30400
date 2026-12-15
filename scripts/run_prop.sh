@@ -11,15 +11,15 @@
 # lam 2, w 0.5 is kept: the centre of the plateau (lam 2-3, w 0.4-0.5); its neighbours differ by < 0.1%p.
 # On ensemble6 (0.78124): lam 2, w 0.5 gives 0.79363 (final).
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 PYTHON=${PYTHON:-python}
 export DOC_LEN=${DOC_LEN:-512} REV_LEN=${REV_LEN:-256}
 
-[ -f outputs/category_emb.pt ] || "$PYTHON" category.py --embed_only --model outputs/bert_ft_st3_len512_256
-"$PYTHON" propagate.py --lams 2 --weights 0.5
+[ -f outputs/category_emb.pt ] || "$PYTHON" src/category.py --embed_only --model outputs/bert_ft_st3_len512_256
+"$PYTHON" src/propagate.py --lams 2 --weights 0.5
 if [ -z "${BASE:-}" ]; then
   if [ -f outputs/ensemble6.csv ]; then BASE=ensemble6; else BASE=ensemble5_L05; fi
 fi
-"$PYTHON" propagate.py --fuse_only --lam 2 --w 0.5 --base_test "$BASE"
+"$PYTHON" src/propagate.py --fuse_only --lam 2 --w 0.5 --base_test "$BASE"
 cp "outputs/${BASE}_prop_lam2_w0.5.csv" 2021270653_final.csv
 echo "final submission: 2021270653_final.csv ($BASE + propagation, lam 2, w 0.5)"

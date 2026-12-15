@@ -5,21 +5,21 @@
 # so this reruns stage 1 of run.sh (bert_ft -> hybrid -> bert_ft_st3 -> hybrid_st3) with DOC_LEN/REV_LEN raised and
 # nothing else changed. Compare with hybrid_st3: validation Recall@10 0.5560, candidate Recall@50 0.8090 (RTX 4090 run).
 # Gradient checkpointing keeps the longer batches in memory (same gradients).
-# Usage: bash run_len.sh      (DOC_LEN=512 REV_LEN=256 by default; PYTHON=/path/to/python)
+# Usage: bash scripts/run_len.sh      (DOC_LEN=512 REV_LEN=256 by default; PYTHON=/path/to/python)
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 PYTHON=${PYTHON:-python}
 export DOC_LEN=${DOC_LEN:-512} REV_LEN=${REV_LEN:-256}
-export TOKENIZERS_PARALLELISM=false PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+export PYTHONPATH=src TOKENIZERS_PARALLELISM=false PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 test -f outputs/pseudo2.json || { echo "run run.sh first (outputs/pseudo2.json)"; exit 1; }
 S=len${DOC_LEN}_${REV_LEN}
 
-"$PYTHON" finetune.py --grad_ckpt --out outputs/bert_ft_$S
-"$PYTHON" hybrid.py --model outputs/bert_ft_$S --name hybrid_$S
-"$PYTHON" finetune.py --grad_ckpt --epochs 4 --hard_negs 1 --cands outputs/hybrid_${S}_cands.npz --pseudo outputs/pseudo2.json \
+"$PYTHON" src/finetune.py --grad_ckpt --out outputs/bert_ft_$S
+"$PYTHON" src/hybrid.py --model outputs/bert_ft_$S --name hybrid_$S
+"$PYTHON" src/finetune.py --grad_ckpt --epochs 4 --hard_negs 1 --cands outputs/hybrid_${S}_cands.npz --pseudo outputs/pseudo2.json \
   --out outputs/bert_ft_st3_$S
-"$PYTHON" hybrid.py --model outputs/bert_ft_st3_$S --name hybrid_st3_$S
+"$PYTHON" src/hybrid.py --model outputs/bert_ft_st3_$S --name hybrid_st3_$S
 
 # Candidate recall on validation: how often the gold item reaches the reranker (top 50) and the final list (top 10).
 for N in hybrid_$S hybrid_st3_$S; do

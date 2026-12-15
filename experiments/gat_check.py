@@ -7,14 +7,18 @@ normalized adjacency, so a label can learn how much to borrow from its siblings.
 Reports validation accuracy overall and by training frequency of the label, then a simulation: a fraction f
 of validation queries get their gold category (one-hot) and the rest the predicted distribution; the category
 match rescales the 18k fused RRF scores (best gamma), as in category.py.
-Usage: python gat_check.py
+Usage: python experiments/gat_check.py
 """
+import sys
+from pathlib import Path
+
 import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from collections import Counter, defaultdict
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from common import OUT_DIR, TOP_K, get_device, load_categories, load_data, recall_at_k, set_seed
 from category import GCNEnhancedClassifier, InnerProductClassifier, build_leaf_adj, predict, train_classifier
 from ensemble import read_val
